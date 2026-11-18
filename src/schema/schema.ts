@@ -360,6 +360,15 @@ export const TimeseriesPointType = new GraphQLObjectType({
     }),
 });
 
+export const MonthlyVisitorsType = new GraphQLObjectType({
+    name: "MonthlyVisitorsType",
+    fields: () => ({
+        month:          { type: GraphQLNonNull(GraphQLString) },
+        uniqueVisitors: { type: GraphQLNonNull(GraphQLInt) },
+        pageViews:      { type: GraphQLNonNull(GraphQLInt) },
+    }),
+});
+
 export const NewsReviewType = new GraphQLObjectType({
     name: "NewsReviewType",
     fields: () => ({

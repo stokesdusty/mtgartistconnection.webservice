@@ -1,5 +1,5 @@
 import { GraphQLBoolean, GraphQLFloat, GraphQLID, GraphQLInputObjectType, GraphQLInt, GraphQLList, GraphQLNonNull, GraphQLObjectType, GraphQLSchema, GraphQLString } from "graphql";
-import { ArtistType, ArtistEditLogType, ArtistFlagsType, ArtistPageType, ArtistPostType, AuthResponseType, RefreshTokenResponseType, CardPriceType, CardKingdomPriceType, TcgplayerProductType, ClickStatType, EmailPreferencesType, MapArtistToEventType, MutationResponseType, NewsReviewType, SigningReportSummaryType, SigningReportType, PasswordUpdateResponseType, PresignedUrlType, ScanUrlResultType, SigningBatchType, SigningEventType, TimeseriesPointType, TopArtistClickType, UserCardCollectionItemType, UserType } from "../schema/schema";
+import { ArtistType, ArtistEditLogType, ArtistFlagsType, ArtistPageType, ArtistPostType, AuthResponseType, RefreshTokenResponseType, CardPriceType, CardKingdomPriceType, TcgplayerProductType, ClickStatType, MonthlyVisitorsType, EmailPreferencesType, MapArtistToEventType, MutationResponseType, NewsReviewType, SigningReportSummaryType, SigningReportType, PasswordUpdateResponseType, PresignedUrlType, ScanUrlResultType, SigningBatchType, SigningEventType, TimeseriesPointType, TopArtistClickType, UserCardCollectionItemType, UserType } from "../schema/schema";
 import Artist, { IArtist } from "../models/Artist";
 import { Document, HydratedDocument, isValidObjectId, startSession } from "mongoose";
 import User, { IUser } from "../models/User";
@@ -18,6 +18,7 @@ import SigningBatch from "../models/SigningBatch";
 import LinkClick from "../models/LinkClick";
 import PriceClick from "../models/PriceClick";
 import PageView from "../models/PageView";
+import { monthlyVisitorHash } from "../services/visitorHash";
 import SigningReport from "../models/SigningReport";
 import ArtistEditLog from "../models/ArtistEditLog";
 import { generateToken, generateRefreshToken, verifyRefreshToken, requireAuth, requireAdmin } from "../middleware/auth";
@@ -800,6 +801,46 @@ const RootQuery = new GraphQLObjectType({
                         count: r.count,
                     }))
                     .sort((a, b) => a.date.localeCompare(b.date));
+            },
+        },
+        uniqueVisitorsByMonth: {
+            type: GraphQLNonNull(GraphQLList(GraphQLNonNull(MonthlyVisitorsType))),
+            args: {
+                months: { type: GraphQLInt },
+            },
+            async resolve(_parent, { months }, context) {
+                requireAdmin(context.isAuthenticated, context.userRole);
+                const safeMonths = Math.min(Math.max(1, months ?? 12), 36);
+                // Generous lower bound; the exact month window is trimmed after grouping.
+                const since = new Date(Date.now() - (safeMonths + 1) * 31 * 24 * 60 * 60 * 1000);
+
+                // Only views logged with a visitor id count; older rows predate the feature.
+                const rows = await PageView.aggregate([
+                    { $match: { timestamp: { $gte: since }, visitorHash: { $exists: true } } },
+                    { $group: {
+                        _id: {
+                            year:  { $year:  { date: '$timestamp', timezone: 'America/Los_Angeles' } },
+                            month: { $month: { date: '$timestamp', timezone: 'America/Los_Angeles' } },
+                            visitor: '$visitorHash',
+                        },
+                        views: { $sum: 1 },
+                    } },
+                    { $group: {
+                        _id: { year: '$_id.year', month: '$_id.month' },
+                        uniqueVisitors: { $sum: 1 },
+                        pageViews: { $sum: '$views' },
+                    } },
+                    { $sort: { '_id.year': -1, '_id.month': -1 } },
+                    { $limit: safeMonths },
+                ]);
+
+                return rows
+                    .map((r: any) => ({
+                        month: `${r._id.year}-${String(r._id.month).padStart(2, '0')}`,
+                        uniqueVisitors: r.uniqueVisitors,
+                        pageViews: r.pageViews,
+                    }))
+                    .sort((a, b) => a.month.localeCompare(b.month));
             },
         },
         topPagesByViews: {
@@ -2272,9 +2313,10 @@ const mutations = new GraphQLObjectType({
             args: {
                 path: { type: GraphQLNonNull(GraphQLString) },
             },
-            async resolve(_parent, { path }) {
+            async resolve(_parent, { path }, context) {
                 try {
-                    await PageView.create({ path });
+                    const visitorHash = monthlyVisitorHash(context.visitorIp ?? '', context.userAgent ?? '');
+                    await PageView.create(visitorHash ? { path, visitorHash } : { path });
                     return { success: true };
                 } catch (err: any) {
                     return { success: false, message: err.message || "Failed to log page view" };

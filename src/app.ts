@@ -11,7 +11,7 @@ import cron from 'node-cron';
 import { startPriceSyncScheduler } from './services/priceSyncService';
 import { startCardKingdomPriceSyncScheduler } from './services/cardKingdomPriceSync';
 import { authMiddleware } from './middleware/auth';
-import { graphqlRateLimiter } from './middleware/rateLimiter';
+import { graphqlRateLimiter, proxiedVisitorIp } from './middleware/rateLimiter';
 import { runDailyDigest } from './jobs/dailyDigest';
 import { runDailyEventDigest } from './jobs/dailyEventDigest';
 import { runScryfallArtistSync } from './jobs/scryfallArtistSync';
@@ -107,7 +107,9 @@ app.use("/graphql", graphqlHTTP((req) => ({
     context: {
         isAuthenticated: (req as any).isAuthenticated,
         userId: (req as any).userId,
-        userRole: (req as any).userRole
+        userRole: (req as any).userRole,
+        visitorIp: proxiedVisitorIp(req as any),
+        userAgent: String(req.headers['user-agent'] ?? ''),
     }
 })));
 
