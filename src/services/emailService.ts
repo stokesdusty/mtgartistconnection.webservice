@@ -1,6 +1,7 @@
 import nodemailer from "nodemailer";
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
 import { generateWelcomeEmail } from "../templates/welcomeEmail";
+import { recordActivity, SITE_INBOX } from "./activityLog";
 
 // Masks the local part of an email so logs don't contain plaintext PII, e.g. "j***@example.com"
 const maskEmail = (email: string): string => {
@@ -36,6 +37,9 @@ export const sendEmail = async (to: string, subject: string, html: string) => {
     subject,
     html,
   });
+  if (to.trim().toLowerCase() !== SITE_INBOX) {
+    await recordActivity("email_sent");
+  }
 };
 
 // Welcome email with retry

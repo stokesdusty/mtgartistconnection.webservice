@@ -4,6 +4,7 @@ import GroupOrderParticipant from "../models/GroupOrderParticipant";
 import SigningBatch from "../models/SigningBatch";
 import User from "../models/User";
 import { requireAuth } from "../middleware/auth";
+import { recordActivity } from "../services/activityLog";
 import { MutationResponseType, UserType } from "../schema/schema";
 import {
     GroupOrderInviteType,
@@ -142,6 +143,7 @@ export const groupOrderMutations: GraphQLFieldConfigMap<any, any> = {
                 rows: [],
                 groupOrder: { ...clean, status: 'draft', eventId: await checkEvent(eventId), inviteToken: newInviteToken() },
             });
+            await recordActivity('signing_order_created', 'group');
             return organizerView(asBatch(batch.toObject()), []);
         },
     },

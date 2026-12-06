@@ -19,6 +19,8 @@ import LinkClick from "../models/LinkClick";
 import PriceClick from "../models/PriceClick";
 import PageView from "../models/PageView";
 import { monthlyVisitorHash } from "../services/visitorHash";
+import ActivityEvent from "../models/ActivityEvent";
+import { ACTIVITY_TYPES, CLIENT_ACTIVITY_TYPES, recordActivity } from "../services/activityLog";
 import SigningReport from "../models/SigningReport";
 import ArtistEditLog from "../models/ArtistEditLog";
 import { generateToken, generateRefreshToken, verifyRefreshToken, requireAuth, requireAdmin } from "../middleware/auth";
@@ -864,6 +866,43 @@ const RootQuery = new GraphQLObjectType({
                 return rows.map((r: any) => ({ key: r._id, count: r.count }));
             },
         },
+        // Without `type`: one row per activity type (zeros included), plus "random_flavor_visit"
+        // taken from page views. With `type`: that activity broken down by its detail.
+        activityStats: {
+            type: GraphQLNonNull(GraphQLList(GraphQLNonNull(ClickStatType))),
+            args: {
+                range: { type: GraphQLString },
+                type:  { type: GraphQLString },
+            },
+            async resolve(_parent, { range, type }, context) {
+                requireAdmin(context.isAuthenticated, context.userRole);
+                const since = rangeToDate(range);
+                const timeMatch = since ? { timestamp: { $gte: since } } : {};
+
+                if (type) {
+                    const rows = await ActivityEvent.aggregate([
+                        { $match: { ...timeMatch, type } },
+                        { $group: { _id: { $ifNull: ['$detail', 'other'] }, count: { $sum: 1 } } },
+                        { $sort: { count: -1 } },
+                    ]);
+                    return rows.map((r: any) => ({ key: r._id, count: r.count }));
+                }
+
+                const [rows, flavorVisits] = await Promise.all([
+                    ActivityEvent.aggregate([
+                        { $match: timeMatch },
+                        { $group: { _id: '$type', count: { $sum: 1 } } },
+                    ]),
+                    PageView.countDocuments({ ...timeMatch, path: '/randomflavortext' }),
+                ]);
+                const counts: Record<string, number> = {};
+                rows.forEach((r: any) => { counts[r._id] = r.count; });
+                return [
+                    ...ACTIVITY_TYPES.map((key) => ({ key, count: counts[key] ?? 0 })),
+                    { key: 'random_flavor_visit', count: flavorVisits },
+                ];
+            },
+        },
         signingReportSummary: {
             type: GraphQLNonNull(SigningReportSummaryType),
             args: { artistName: { type: GraphQLNonNull(GraphQLString) } },
@@ -1705,6 +1744,7 @@ const mutations = new GraphQLObjectType({
                     // Add artist to followed list
                     user.followedArtists.push(artistName);
                     await user.save();
+                    await recordActivity('artist_followed');
 
                     return {
                         success: true,
@@ -2210,7 +2250,8 @@ const mutations = new GraphQLObjectType({
                 requireAuth(context.isAuthenticated);
                 // Group orders change one row at a time through their own mutations; a whole-batch
                 // save would overwrite participants' cards.
-                if (await SigningBatch.exists({ userId: context.userId, batchId, groupOrder: { $ne: null } })) {
+                const existing = await SigningBatch.findOne({ userId: context.userId, batchId }).select('groupOrder').lean();
+                if (existing?.groupOrder) {
                     throw new Error("Group orders can't be saved from the Signing Tracker.");
                 }
                 const update: any = { name, createdAt };
@@ -2218,11 +2259,13 @@ const mutations = new GraphQLObjectType({
                 if (expanded !== undefined && expanded !== null) update.expanded = expanded;
                 if (sortOrder !== undefined && sortOrder !== null) update.sortOrder = sortOrder;
                 if (rows !== undefined && rows !== null) update.rows = rows;
-                return await SigningBatch.findOneAndUpdate(
+                const saved = await SigningBatch.findOneAndUpdate(
                     { userId: context.userId, batchId },
                     { $set: update },
                     { new: true, upsert: true }
                 );
+                if (!existing) await recordActivity('signing_order_created', 'personal');
+                return saved;
             },
         },
         deleteSigningBatch: {
@@ -2323,6 +2366,20 @@ const mutations = new GraphQLObjectType({
                 }
             },
         },
+        // Public counter for actions that happen entirely in the browser (e.g. printing an artist sheet).
+        logActivity: {
+            type: MutationResponseType,
+            args: {
+                type: { type: GraphQLNonNull(GraphQLString) },
+            },
+            async resolve(_parent, { type }) {
+                if (!CLIENT_ACTIVITY_TYPES.includes(type)) {
+                    return { success: false, message: "Invalid activity type" };
+                }
+                await recordActivity(type);
+                return { success: true };
+            },
+        },
         toggleCardCollectionField: {
             type: UserCardCollectionItemType,
             args: {
@@ -2356,7 +2413,9 @@ const mutations = new GraphQLObjectType({
                         item.set('artistName', artistName);
                     }
                     (item as any)[field] = !(item as any)[field];
-                    return await item.save();
+                    const saved = await item.save();
+                    if ((item as any)[field]) await recordActivity('card_collected', field);
+                    return saved;
                 } catch (err) {
                     throw new Error("Failed to update card collection");
                 }
