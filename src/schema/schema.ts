@@ -128,6 +128,8 @@ export const ArtistFlagsType = new GraphQLObjectType({
         location:        { type: GraphQLString },
         alternate_names: { type: GraphQLString },
         filename:        { type: GraphQLString },
+        // Epoch ms the artist was added (from the ObjectId timestamp). Float because ms exceeds Int32.
+        addedAt:         { type: GraphQLFloat },
     }),
 });
 

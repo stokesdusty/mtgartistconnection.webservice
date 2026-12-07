@@ -19,6 +19,7 @@ import LinkClick from "../models/LinkClick";
 import PriceClick from "../models/PriceClick";
 import PageView from "../models/PageView";
 import { monthlyVisitorHash } from "../services/visitorHash";
+import { isBotUserAgent } from "../services/botDetection";
 import ActivityEvent from "../models/ActivityEvent";
 import { ACTIVITY_TYPES, CLIENT_ACTIVITY_TYPES, recordActivity } from "../services/activityLog";
 import SigningReport from "../models/SigningReport";
@@ -152,6 +153,9 @@ function rangeToDate(range?: string | null): Date | null {
     // (days - 1) prior full days, e.g. "7d" covers the last 7 calendar days including today.
     return startOfDayPacific(days - 1);
 }
+
+// Page-view filter for the human-only stats. Views logged before bot detection have no flag and count as human.
+const HUMAN_VIEWS = { bot: { $ne: true } };
 
 // Buckets timestamps into calendar days in US Pacific time so "today" and the
 // daily charts agree on where one day ends and the next begins.
@@ -313,7 +317,7 @@ const RootQuery = new GraphQLObjectType({
                     if (a.markssignatureservice === 'true') flags |= 1;
                     if (a.mountainmage && a.mountainmage !== '' && a.mountainmage !== 'false') flags |= 2;
                     if (a.artistProofs === 'yes' || a.artistProofs === 'true') flags |= 4;
-                    return { name: a.name, flags, location: a.location ?? null, alternate_names: a.alternate_names ?? null, filename: a.filename ?? null };
+                    return { name: a.name, flags, location: a.location ?? null, alternate_names: a.alternate_names ?? null, filename: a.filename ?? null, addedAt: a._id?.getTimestamp?.().getTime() ?? null };
                 });
                 cacheSet('artistFilterFlags', result);
                 return result;
@@ -771,12 +775,14 @@ const RootQuery = new GraphQLObjectType({
             type: GraphQLNonNull(GraphQLInt),
             args: {
                 range: { type: GraphQLString },
+                // true counts only views flagged as bots; otherwise only humans.
+                bots:  { type: GraphQLBoolean },
             },
-            async resolve(_parent, { range }, context) {
+            async resolve(_parent, { range, bots }, context) {
                 requireAdmin(context.isAuthenticated, context.userRole);
                 const since = rangeToDate(range);
                 const matchStage = since ? { timestamp: { $gte: since } } : {};
-                return await PageView.countDocuments(matchStage);
+                return await PageView.countDocuments({ ...matchStage, ...(bots ? { bot: true } : HUMAN_VIEWS) });
             },
         },
         pageViewTimeseries: {
@@ -790,7 +796,7 @@ const RootQuery = new GraphQLObjectType({
                 const matchStage = since ? { timestamp: { $gte: since } } : {};
 
                 const rows = await PageView.aggregate([
-                    { $match: matchStage },
+                    { $match: { ...matchStage, ...HUMAN_VIEWS } },
                     { $group: {
                         _id: PACIFIC_DAY_GROUP_ID,
                         count: { $sum: 1 },
@@ -818,7 +824,7 @@ const RootQuery = new GraphQLObjectType({
 
                 // Only views logged with a visitor id count; older rows predate the feature.
                 const rows = await PageView.aggregate([
-                    { $match: { timestamp: { $gte: since }, visitorHash: { $exists: true } } },
+                    { $match: { timestamp: { $gte: since }, visitorHash: { $exists: true }, ...HUMAN_VIEWS } },
                     { $group: {
                         _id: {
                             year:  { $year:  { date: '$timestamp', timezone: 'America/Los_Angeles' } },
@@ -858,7 +864,7 @@ const RootQuery = new GraphQLObjectType({
                 const safeLimit = Math.min(Math.max(1, limit ?? 10), 50);
 
                 const rows = await PageView.aggregate([
-                    { $match: matchStage },
+                    { $match: { ...matchStage, ...HUMAN_VIEWS } },
                     { $group: { _id: '$path', count: { $sum: 1 } } },
                     { $sort: { count: -1 } },
                     { $limit: safeLimit },
@@ -893,7 +899,7 @@ const RootQuery = new GraphQLObjectType({
                         { $match: timeMatch },
                         { $group: { _id: '$type', count: { $sum: 1 } } },
                     ]),
-                    PageView.countDocuments({ ...timeMatch, path: '/randomflavortext' }),
+                    PageView.countDocuments({ ...timeMatch, ...HUMAN_VIEWS, path: '/randomflavortext' }),
                 ]);
                 const counts: Record<string, number> = {};
                 rows.forEach((r: any) => { counts[r._id] = r.count; });
@@ -2359,7 +2365,11 @@ const mutations = new GraphQLObjectType({
             async resolve(_parent, { path }, context) {
                 try {
                     const visitorHash = monthlyVisitorHash(context.visitorIp ?? '', context.userAgent ?? '');
-                    await PageView.create(visitorHash ? { path, visitorHash } : { path });
+                    await PageView.create({
+                        path,
+                        ...(visitorHash ? { visitorHash } : {}),
+                        ...(isBotUserAgent(context.userAgent) ? { bot: true } : {}),
+                    });
                     return { success: true };
                 } catch (err: any) {
                     return { success: false, message: err.message || "Failed to log page view" };
