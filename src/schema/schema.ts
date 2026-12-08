@@ -73,6 +73,7 @@ export const UserType = new GraphQLObjectType({
         emailPreferences: { type: EmailPreferencesType },
         followedArtists: { type: GraphQLList(GraphQLString) },
         monitoredStates: { type: GraphQLList(GraphQLString) },
+        attendingEvents: { type: GraphQLList(GraphQLString) },
         isVerifiedArtist: { type: GraphQLBoolean },
         artistId: { type: GraphQLID, resolve: (parent) => parent.artistId ? String(parent.artistId) : null },
         discordName: { type: GraphQLString },

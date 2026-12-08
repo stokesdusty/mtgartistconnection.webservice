@@ -4,6 +4,7 @@ export const ACTIVITY_TYPES = [
     'email_sent',            // an email delivered to anyone other than the site's own inbox
     'card_collected',        // a collection/wishlist field turned on (detail = field)
     'artist_followed',
+    'event_attending',       // a user marked a signing event they plan to attend
     'signing_order_created', // detail = "personal" | "group"
     'artist_sheet_printed',  // reported by the browser; the sheet is built client-side
 ] as const;

@@ -13,6 +13,7 @@ export interface IUser {
     };
     followedArtists: string[];
     monitoredStates: string[];
+    attendingEvents: string[];
     tokenVersion: number;
     isVerifiedArtist: boolean;
     artistId?: Types.ObjectId;
@@ -72,6 +73,11 @@ const userSchema = new Schema<IUser>({
         type: [String],
         default: [],
         index: true,
+    },
+    // SigningEvent ids (as strings) the user plans to attend.
+    attendingEvents: {
+        type: [String],
+        default: [],
     },
     // Set by hand in the database by an admin once they've confirmed the
     // account belongs to the artist. Access checks require both fields.

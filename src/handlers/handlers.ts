@@ -874,6 +874,38 @@ const RootQuery = new GraphQLObjectType({
         },
         // Without `type`: one row per activity type (zeros included), plus "random_flavor_visit"
         // taken from page views. With `type`: that activity broken down by its detail.
+        // How many users are currently marked "going" to each event that hasn't
+        // ended, most first. Read from users' lists, so un-marking is reflected.
+        eventAttendanceStats: {
+            type: GraphQLNonNull(GraphQLList(GraphQLNonNull(ClickStatType))),
+            async resolve(_parent, _args, context) {
+                requireAdmin(context.isAuthenticated, context.userRole);
+                const rows: { _id: string; count: number }[] = await User.aggregate([
+                    { $unwind: '$attendingEvents' },
+                    { $group: { _id: '$attendingEvents', count: { $sum: 1 } } },
+                ]);
+                const ids = rows.map((r) => r._id).filter((id) => isValidObjectId(id));
+                const events = await SigningEvent.find({ _id: { $in: ids } })
+                    .select('name startDate endDate')
+                    .lean<{ _id: unknown; name: string; startDate: string; endDate: string }[]>();
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                const upcoming = new Map(
+                    events
+                        .filter((e) => new Date(e.endDate) >= today)
+                        .map((e) => [String(e._id), e]),
+                );
+                return rows
+                    .filter((r) => upcoming.has(r._id))
+                    .map((r) => {
+                        const e = upcoming.get(r._id)!;
+                        // Disambiguates recurring shows with the same name.
+                        const year = new Date(e.startDate).getFullYear();
+                        return { key: `${e.name} (${year})`, count: r.count };
+                    })
+                    .sort((a, b) => b.count - a.count);
+            },
+        },
         activityStats: {
             type: GraphQLNonNull(GraphQLList(GraphQLNonNull(ClickStatType))),
             args: {
@@ -1808,6 +1840,36 @@ const mutations = new GraphQLObjectType({
                         message: "Failed to unfollow artist"
                     };
                 }
+            },
+        },
+        // Mark (or unmark) a signing event the user plans to attend. Idempotent;
+        // returns the user so the client cache picks up the new list.
+        setEventAttendance: {
+            type: UserType,
+            args: {
+                eventId: { type: GraphQLNonNull(GraphQLID) },
+                attending: { type: GraphQLNonNull(GraphQLBoolean) },
+            },
+            async resolve(parent, { eventId, attending }, context) {
+                requireAuth(context.isAuthenticated);
+
+                const event = attending && isValidObjectId(eventId)
+                    ? await SigningEvent.findById(eventId).select('name').lean<{ name: string }>()
+                    : null;
+                if (attending && !event) throw new Error("Event not found");
+
+                const before = await User.findByIdAndUpdate(
+                    context.userId,
+                    attending
+                        ? { $addToSet: { attendingEvents: eventId } }
+                        : { $pull: { attendingEvents: eventId } },
+                );
+                if (!before) throw new Error("User not found");
+
+                if (attending && !(before.attendingEvents ?? []).includes(eventId)) {
+                    await recordActivity('event_attending', event?.name);
+                }
+                return await User.findById(context.userId);
             },
         },
         // monitor state for events
