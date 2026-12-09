@@ -3,6 +3,57 @@ import User from '../models/User';
 import { sendEmail } from '../services/emailService';
 import { generateDigestEmail } from '../templates/digestEmail';
 
+interface DigestRecipient {
+  _id: { toString(): string };
+  email: string;
+  followedArtists?: string[];
+  emailPreferences?: { artistUpdates?: boolean; allArtistUpdates?: boolean };
+}
+
+export interface UserDigest {
+  email: string;
+  allArtists: boolean;
+  artistChanges: { artistName: string; changes: any[] }[];
+}
+
+/**
+ * Picks the artists each user's digest covers. Users with allArtistUpdates get
+ * every changed artist (followed ones first); everyone else gets the changed
+ * artists they follow, and only if artistUpdates is on.
+ */
+export const buildUserDigests = (
+  users: DigestRecipient[],
+  changesByArtist: Record<string, any[]>,
+): Map<string, UserDigest> => {
+  const digests = new Map<string, UserDigest>();
+  const changedArtists = Object.keys(changesByArtist).sort((a, b) => a.localeCompare(b));
+
+  for (const user of users) {
+    const followedWithChanges = (user.followedArtists ?? []).filter(name => changesByArtist[name]);
+    const allArtists = !!user.emailPreferences?.allArtistUpdates;
+
+    let artistNames: string[];
+    if (allArtists) {
+      const followed = new Set(followedWithChanges);
+      artistNames = [...followedWithChanges, ...changedArtists.filter(name => !followed.has(name))];
+    } else if (user.emailPreferences?.artistUpdates) {
+      artistNames = followedWithChanges;
+    } else {
+      artistNames = [];
+    }
+
+    if (artistNames.length > 0) {
+      digests.set(user._id.toString(), {
+        email: user.email,
+        allArtists,
+        artistChanges: artistNames.map(artistName => ({ artistName, changes: changesByArtist[artistName] })),
+      });
+    }
+  }
+
+  return digests;
+};
+
 export const runDailyDigest = async (): Promise<void> => {
   console.log('Starting daily digest job...');
 
@@ -29,39 +80,18 @@ export const runDailyDigest = async (): Promise<void> => {
     console.log(`Changes grouped for ${Object.keys(changesByArtist).length} artists`);
 
     // 3. Build user digest map
-    const userDigests = new Map<string, { email: string; artistChanges: any[] }>();
-
-    // Get list of artists with changes
     const artistsWithChanges = Object.keys(changesByArtist);
 
-    // OPTIMIZED: Single query to find all users following any of these artists
-    const query: any = {
-      followedArtists: { $in: artistsWithChanges },
-      'emailPreferences.artistUpdates': true
-    };
+    // Single query: followers of any changed artist, plus everyone who wants every artist
+    const recipients = await User.find({
+      $or: [
+        { followedArtists: { $in: artistsWithChanges }, 'emailPreferences.artistUpdates': true },
+        { 'emailPreferences.allArtistUpdates': true },
+      ],
+    });
+    console.log(`Found ${recipients.length} users to consider for the artist digest`);
 
-    const allFollowers = await User.find(query);
-    console.log(`Found ${allFollowers.length} total users following artists with changes`);
-
-    // Build digest for each user based on which artists they follow
-    for (const user of allFollowers) {
-      const userId = user._id.toString();
-
-      // Find which artists this user follows that have changes
-      const userFollowedWithChanges = user.followedArtists.filter(
-        (artistName: string) => changesByArtist[artistName]
-      );
-
-      if (userFollowedWithChanges.length > 0) {
-        userDigests.set(userId, {
-          email: user.email,
-          artistChanges: userFollowedWithChanges.map((artistName: string) => ({
-            artistName,
-            changes: changesByArtist[artistName]
-          }))
-        });
-      }
-    }
+    const userDigests = buildUserDigests(recipients, changesByArtist);
 
     console.log(`Preparing to send emails to ${userDigests.size} users`);
 
@@ -71,7 +101,7 @@ export const runDailyDigest = async (): Promise<void> => {
 
     for (const [userId, digest] of userDigests) {
       try {
-        const html = generateDigestEmail(digest.artistChanges);
+        const html = generateDigestEmail(digest.artistChanges, { allArtists: digest.allArtists });
         const today = new Date().toLocaleDateString('en-US', {
           month: 'long',
           day: 'numeric',

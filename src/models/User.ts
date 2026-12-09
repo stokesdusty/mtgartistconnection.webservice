@@ -10,6 +10,8 @@ export interface IUser {
         artistUpdates: boolean;
         localSigningEvents: boolean;
         newArtistNotifications: boolean;
+        // Artist digest covers every artist's changes, not just followed ones
+        allArtistUpdates: boolean;
     };
     followedArtists: string[];
     monitoredStates: string[];
@@ -60,6 +62,10 @@ const userSchema = new Schema<IUser>({
             default: false,
         },
         newArtistNotifications: {
+            type: Boolean,
+            default: false,
+        },
+        allArtistUpdates: {
             type: Boolean,
             default: false,
         }

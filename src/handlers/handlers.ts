@@ -1701,8 +1701,10 @@ const mutations = new GraphQLObjectType({
                 artistUpdates: { type: GraphQLNonNull(GraphQLBoolean) },
                 localSigningEvents: { type: GraphQLNonNull(GraphQLBoolean) },
                 newArtistNotifications: { type: GraphQLNonNull(GraphQLBoolean) },
+                // Optional: clients that don't send it leave the saved value alone
+                allArtistUpdates: { type: GraphQLBoolean },
             },
-            async resolve(parent, {siteUpdates, artistUpdates, localSigningEvents, newArtistNotifications}, context) {
+            async resolve(parent, {siteUpdates, artistUpdates, localSigningEvents, newArtistNotifications, allArtistUpdates}, context) {
                 // Require authentication
                 requireAuth(context.isAuthenticated);
 
@@ -1720,6 +1722,9 @@ const mutations = new GraphQLObjectType({
                     user.set('emailPreferences.artistUpdates', artistUpdates);
                     user.set('emailPreferences.localSigningEvents', localSigningEvents);
                     user.set('emailPreferences.newArtistNotifications', newArtistNotifications);
+                    if (typeof allArtistUpdates === 'boolean') {
+                        user.set('emailPreferences.allArtistUpdates', allArtistUpdates);
+                    }
 
                     // Mark the nested field as modified
                     user.markModified('emailPreferences');

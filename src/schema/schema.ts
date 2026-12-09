@@ -60,6 +60,7 @@ export const EmailPreferencesType = new GraphQLObjectType({
         artistUpdates: { type: GraphQLBoolean },
         localSigningEvents: { type: GraphQLBoolean },
         newArtistNotifications: { type: GraphQLBoolean },
+        allArtistUpdates: { type: GraphQLBoolean },
     }),
 });
 

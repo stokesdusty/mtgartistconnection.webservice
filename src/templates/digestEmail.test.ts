@@ -120,4 +120,18 @@ describe('generateDigestEmail', () => {
     const html = generateDigestEmail([{ artistName: 'Alice', changes: [] }]);
     expect(html).toContain('Manage email preferences');
   });
+
+  it('says the artists are followed ones by default', () => {
+    const html = generateDigestEmail([{ artistName: 'Alice', changes: [] }]);
+    expect(html).toContain('artists you follow');
+    expect(html).toContain('Unfollow artists');
+  });
+
+  it('explains the all-artists subscription when allArtists is set', () => {
+    const html = generateDigestEmail([{ artistName: 'Alice', changes: [] }], { allArtists: true });
+    expect(html).toContain('across all artists');
+    expect(html).toContain('turned on updates for every artist');
+    expect(html).not.toContain('artists you follow');
+    expect(html).not.toContain('Unfollow artists');
+  });
 });

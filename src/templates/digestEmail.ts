@@ -39,7 +39,11 @@ const changeBlock = (label: string, color: string, content: string): string => `
   </div>
 `;
 
-export const generateDigestEmail = (artistChanges: ArtistChangeData[]): string => {
+// allArtists: the reader gets every artist's changes, not only the ones they follow.
+export const generateDigestEmail = (
+  artistChanges: ArtistChangeData[],
+  { allArtists = false }: { allArtists?: boolean } = {},
+): string => {
   const artistSections = artistChanges.map(({ artistName, changes }) => {
     // Group by change type
     const updates = changes.filter(c => c.changeType === 'update');
@@ -108,15 +112,22 @@ export const generateDigestEmail = (artistChanges: ArtistChangeData[]): string =
 
   return renderEmail({
     title: 'Your daily artist updates',
-    preheader: `New activity from ${artistLabel} you follow.`,
+    preheader: allArtists ? `New activity from ${artistLabel}.` : `New activity from ${artistLabel} you follow.`,
     eyebrow: `Daily digest &middot; ${artistLabel}`,
     heading: 'Artist',
     headingMuted: 'updates.',
-    intro: `Here's what changed today for artists you follow.`,
+    intro: allArtists
+      ? `Here's what changed today across all artists.`
+      : `Here's what changed today for artists you follow.`,
     body: artistSections,
-    footer: subscriberFooter(
-      `You're receiving this email because you follow these artists and have artist update emails enabled.`,
-      [[`${SITE_URL}/settings`, 'Manage email preferences'], [`${SITE_URL}/following`, 'Unfollow artists']],
-    ),
+    footer: allArtists
+      ? subscriberFooter(
+        `You're receiving this email because you turned on updates for every artist.`,
+        [[`${SITE_URL}/settings`, 'Manage email preferences']],
+      )
+      : subscriberFooter(
+        `You're receiving this email because you follow these artists and have artist update emails enabled.`,
+        [[`${SITE_URL}/settings`, 'Manage email preferences'], [`${SITE_URL}/following`, 'Unfollow artists']],
+      ),
   });
 };
