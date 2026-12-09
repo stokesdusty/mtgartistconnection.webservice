@@ -1744,6 +1744,25 @@ const mutations = new GraphQLObjectType({
                 }
             },
         },
+        // Turn the every-artist digest on or off without touching the other
+        // email preferences. Returns the user so the client cache picks it up.
+        setAllArtistUpdates: {
+            type: UserType,
+            args: {
+                enabled: { type: GraphQLNonNull(GraphQLBoolean) },
+            },
+            async resolve(parent, { enabled }, context) {
+                requireAuth(context.isAuthenticated);
+
+                const user = await User.findByIdAndUpdate(
+                    context.userId,
+                    { $set: { 'emailPreferences.allArtistUpdates': enabled } },
+                    { new: true },
+                );
+                if (!user) throw new Error("User not found");
+                return user;
+            },
+        },
         // follow artist
         followArtist: {
             type: MutationResponseType,
