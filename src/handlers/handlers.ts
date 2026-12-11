@@ -1,7 +1,7 @@
 import { GraphQLBoolean, GraphQLFloat, GraphQLID, GraphQLInputObjectType, GraphQLInt, GraphQLList, GraphQLNonNull, GraphQLObjectType, GraphQLSchema, GraphQLString } from "graphql";
 import { ArtistType, ArtistEditLogType, ArtistFlagsType, ArtistPageType, ArtistPostType, AuthResponseType, RefreshTokenResponseType, CardPriceType, CardKingdomPriceType, TcgplayerProductType, ClickStatType, MonthlyVisitorsType, EmailPreferencesType, MapArtistToEventType, MutationResponseType, NewsReviewType, SigningReportSummaryType, SigningReportType, PasswordUpdateResponseType, PresignedUrlType, ScanUrlResultType, SigningBatchType, SigningEventType, TimeseriesPointType, TopArtistClickType, UserCardCollectionItemType, UserType } from "../schema/schema";
 import Artist, { IArtist } from "../models/Artist";
-import { Document, HydratedDocument, isValidObjectId, startSession } from "mongoose";
+import { Document, HydratedDocument, isValidObjectId, startSession, Types } from "mongoose";
 import User, { IUser } from "../models/User";
 import UserCardCollection from "../models/UserCardCollection";
 import SigningEvent from "../models/SigningEvent";
@@ -873,7 +873,7 @@ const RootQuery = new GraphQLObjectType({
             },
         },
         // Without `type`: one row per activity type (zeros included), plus "random_flavor_visit"
-        // taken from page views. With `type`: that activity broken down by its detail.
+        // taken from page views and "user_signup" taken from user accounts. With `type`: that activity broken down by its detail.
         // How many users are currently marked "going" to each event that hasn't
         // ended, most first. Read from users' lists, so un-marking is reflected.
         eventAttendanceStats: {
@@ -926,16 +926,23 @@ const RootQuery = new GraphQLObjectType({
                     return rows.map((r: any) => ({ key: r._id, count: r.count }));
                 }
 
-                const [rows, flavorVisits] = await Promise.all([
+                // Users have no createdAt: the ObjectId's embedded timestamp is the signup
+                // time, which also counts accounts created before this stat existed.
+                const signupMatch = since
+                    ? { _id: { $gte: Types.ObjectId.createFromTime(Math.floor(since.getTime() / 1000)) } }
+                    : {};
+                const [rows, flavorVisits, signups] = await Promise.all([
                     ActivityEvent.aggregate([
                         { $match: timeMatch },
                         { $group: { _id: '$type', count: { $sum: 1 } } },
                     ]),
                     PageView.countDocuments({ ...timeMatch, ...HUMAN_VIEWS, path: '/randomflavortext' }),
+                    User.countDocuments(signupMatch),
                 ]);
                 const counts: Record<string, number> = {};
                 rows.forEach((r: any) => { counts[r._id] = r.count; });
                 return [
+                    { key: 'user_signup', count: signups },
                     ...ACTIVITY_TYPES.map((key) => ({ key, count: counts[key] ?? 0 })),
                     { key: 'random_flavor_visit', count: flavorVisits },
                 ];
