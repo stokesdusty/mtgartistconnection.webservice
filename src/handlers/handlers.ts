@@ -399,6 +399,22 @@ const RootQuery = new GraphQLObjectType({
                 return await User.countDocuments({ attendingEvents: eventId });
             },
         },
+        // Public: "I'm going" counts for many events in one call (calendar list).
+        // key = eventId; events nobody is going to are left out.
+        eventGoingCounts: {
+            type: GraphQLNonNull(GraphQLList(GraphQLNonNull(ClickStatType))),
+            args: { eventIds: { type: GraphQLNonNull(GraphQLList(GraphQLNonNull(GraphQLString))) } },
+            async resolve(_parent, { eventIds }: { eventIds: string[] }) {
+                if (eventIds.length === 0) return [];
+                const rows: { _id: string; count: number }[] = await User.aggregate([
+                    { $match: { attendingEvents: { $in: eventIds } } },
+                    { $unwind: '$attendingEvents' },
+                    { $match: { attendingEvents: { $in: eventIds } } },
+                    { $group: { _id: '$attendingEvents', count: { $sum: 1 } } },
+                ]);
+                return rows.map((r) => ({ key: r._id, count: r.count }));
+            },
+        },
         artistsByEventIds: {
             type: GraphQLList(MapArtistToEventType),
             args: { eventIds: { type: GraphQLNonNull(GraphQLList(GraphQLNonNull(GraphQLString))) }},
