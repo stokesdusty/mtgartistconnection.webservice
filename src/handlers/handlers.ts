@@ -391,6 +391,14 @@ const RootQuery = new GraphQLObjectType({
                 return await MapArtistToEvent.find({ eventId: eventId }).sort({artistName: 1}).exec();
             },
         },
+        // Public: how many users have marked this event "I'm going".
+        eventGoingCount: {
+            type: GraphQLNonNull(GraphQLInt),
+            args: { eventId: { type: GraphQLNonNull(GraphQLString) } },
+            async resolve(_parent, { eventId }) {
+                return await User.countDocuments({ attendingEvents: eventId });
+            },
+        },
         artistsByEventIds: {
             type: GraphQLList(MapArtistToEventType),
             args: { eventIds: { type: GraphQLNonNull(GraphQLList(GraphQLNonNull(GraphQLString))) }},

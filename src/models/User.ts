@@ -84,6 +84,8 @@ const userSchema = new Schema<IUser>({
     attendingEvents: {
         type: [String],
         default: [],
+        // Backs the public per-event "going" count.
+        index: true,
     },
     // Set by hand in the database by an admin once they've confirmed the
     // account belongs to the artist. Access checks require both fields.
