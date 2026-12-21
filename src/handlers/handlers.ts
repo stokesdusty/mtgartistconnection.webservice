@@ -178,8 +178,9 @@ const SigningReportInput = new GraphQLInputObjectType({
     fields: {
         signedOn:        { type: GraphQLNonNull(GraphQLString) },
         method:          { type: GraphQLNonNull(GraphQLString) },
-        pricePerSig:     { type: GraphQLNonNull(GraphQLFloat) },
-        freeCount:       { type: GraphQLInt },
+        priceSingleColor: { type: GraphQLFloat },
+        priceShadow:     { type: GraphQLFloat },
+        priceFancy:      { type: GraphQLFloat },
         perPersonLimit:  { type: GraphQLInt },
         extras:          { type: GraphQLList(GraphQLNonNull(SigningReportExtraInput)) },
         turnaroundWeeks: { type: GraphQLInt },

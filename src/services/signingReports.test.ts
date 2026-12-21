@@ -8,7 +8,7 @@ import {
 } from './signingReports';
 
 const now = new Date('2026-10-11T12:00:00Z');
-const base = { signedOn: '2026-08-15', method: 'convention', pricePerSig: 4 };
+const base = { signedOn: '2026-08-15', method: 'convention', priceSingleColor: 4 };
 
 describe('containsContactDetails', () => {
     it.each([
@@ -36,9 +36,20 @@ describe('containsContactDetails', () => {
 
 describe('validateSigningReport', () => {
     it('normalises a valid report', () => {
-        const clean = validateSigningReport({ ...base, pricePerSig: 3.499, note: '  great  ', extras: [{ kind: 'playmat', price: 20 }] }, now);
-        expect(clean).toMatchObject({ method: 'convention', pricePerSig: 3.5, note: 'great', extras: [{ kind: 'playmat', price: 20 }] });
+        const clean = validateSigningReport({ ...base, priceSingleColor: 3.499, note: '  great  ', extras: [{ kind: 'playmat', price: 20 }] }, now);
+        expect(clean).toMatchObject({ method: 'convention', pricePerSig: 3.5, priceSingleColor: 3.5, note: 'great', extras: [{ kind: 'playmat', price: 20 }] });
         expect(clean.signedOn.toISOString().slice(0, 10)).toBe('2026-08-15');
+    });
+
+    it('keeps only the style prices that were entered, using the lowest as the headline price', () => {
+        const clean = validateSigningReport({ ...base, priceSingleColor: null, priceShadow: 8, priceFancy: 15 }, now);
+        expect(clean.pricePerSig).toBe(8);
+        expect(clean).toMatchObject({ priceShadow: 8, priceFancy: 15 });
+        expect('priceSingleColor' in clean).toBe(false);
+    });
+
+    it('accepts a free style', () => {
+        expect(validateSigningReport({ ...base, priceSingleColor: 0, priceFancy: 10 }, now).pricePerSig).toBe(0);
     });
 
     it('drops fields that do not apply to the method', () => {
@@ -60,9 +71,10 @@ describe('validateSigningReport', () => {
         [{ signedOn: 'nope' }, 'date'],
         [{ signedOn: '2026-12-01' }, 'future'],
         [{ signedOn: '2020-01-01' }, 'last 5 years'],
-        [{ pricePerSig: -1 }, 'between'],
-        [{ pricePerSig: 501 }, 'between'],
-        [{ freeCount: 1.5 }, 'whole number'],
+        [{ priceSingleColor: -1 }, 'between'],
+        [{ priceShadow: 501 }, 'between'],
+        [{ priceSingleColor: null }, 'at least one'],
+        [{ perPersonLimit: 1.5 }, 'whole number'],
         [{ extras: [{ kind: 'tattoo', price: 1 }] }, 'Unknown extra'],
         [{ extras: [{ kind: 'sketch', price: 1 }, { kind: 'sketch', price: 2 }] }, 'only once'],
         [{ note: 'x'.repeat(281) }, '280'],

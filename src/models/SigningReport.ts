@@ -13,8 +13,11 @@ export interface ISigningReport {
     userId: Types.ObjectId;
     signedOn: Date;
     method: SigningMethod;
-    pricePerSig: number;            // USD; 0 means free
-    freeCount?: number;             // "first N free"
+    pricePerSig: number;            // USD; the lowest style price below, used for summaries and outlier checks
+    priceSingleColor?: number;      // USD per signature style; only styles the reporter priced are stored
+    priceShadow?: number;
+    priceFancy?: number;
+    freeCount?: number;             // legacy: no longer collected, kept on older reports
     perPersonLimit?: number;
     extras: { kind: SigningExtraKind; price: number }[];
     turnaroundWeeks?: number;       // mail-in / signing service only
@@ -39,6 +42,9 @@ const signingReportSchema = new Schema<ISigningReport>({
     signedOn:        { type: Date, required: true },
     method:          { type: String, enum: SIGNING_METHODS, required: true },
     pricePerSig:     { type: Number, required: true, min: 0 },
+    priceSingleColor: { type: Number, min: 0 },
+    priceShadow:     { type: Number, min: 0 },
+    priceFancy:      { type: Number, min: 0 },
     freeCount:       { type: Number, min: 0 },
     perPersonLimit:  { type: Number, min: 0 },
     extras:          { type: [extraSchema], default: [] },

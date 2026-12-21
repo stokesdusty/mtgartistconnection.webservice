@@ -34,8 +34,9 @@ export function containsContactDetails(text: string): boolean {
 export interface SigningReportInput {
     signedOn: string;
     method: string;
-    pricePerSig: number;
-    freeCount?: number | null;
+    priceSingleColor?: number | null;
+    priceShadow?: number | null;
+    priceFancy?: number | null;
     perPersonLimit?: number | null;
     extras?: { kind: string; price: number }[] | null;
     turnaroundWeeks?: number | null;
@@ -48,7 +49,9 @@ export interface CleanSigningReport {
     signedOn: Date;
     method: SigningMethod;
     pricePerSig: number;
-    freeCount?: number;
+    priceSingleColor?: number;
+    priceShadow?: number;
+    priceFancy?: number;
     perPersonLimit?: number;
     extras: { kind: SigningExtraKind; price: number }[];
     turnaroundWeeks?: number;
@@ -57,7 +60,11 @@ export interface CleanSigningReport {
     note?: string;
 }
 
-const roundCents = (n: number) => Math.round(n * 100) / 100;
+// One optional price per signature style; a report needs at least one.
+export const STYLE_PRICE_FIELDS = ['priceSingleColor', 'priceShadow', 'priceFancy'] as const;
+type StylePriceField = typeof STYLE_PRICE_FIELDS[number];
+
+const roundCents =(n: number) => Math.round(n * 100) / 100;
 const isPresent = <T>(v: T | null | undefined): v is T => v !== null && v !== undefined;
 
 const optionalInt = (value: number | null | undefined, label: string, max: number): number | undefined => {
@@ -80,9 +87,17 @@ export function validateSigningReport(input: SigningReportInput, now: Date = new
     oldest.setFullYear(oldest.getFullYear() - MAX_REPORT_AGE_YEARS);
     if (signedOn < oldest) throw new Error(`Reports must be from the last ${MAX_REPORT_AGE_YEARS} years.`);
 
-    if (typeof input.pricePerSig !== 'number' || !Number.isFinite(input.pricePerSig) || input.pricePerSig < 0 || input.pricePerSig > MAX_PRICE) {
-        throw new Error(`Price per signature must be between $0 and $${MAX_PRICE}.`);
+    const stylePrices: Partial<Record<StylePriceField, number>> = {};
+    for (const field of STYLE_PRICE_FIELDS) {
+        const price = input[field];
+        if (!isPresent(price)) continue;
+        if (typeof price !== 'number' || !Number.isFinite(price) || price < 0 || price > MAX_PRICE) {
+            throw new Error(`Signature prices must be between $0 and $${MAX_PRICE}.`);
+        }
+        stylePrices[field] = roundCents(price);
     }
+    const prices = Object.values(stylePrices);
+    if (prices.length === 0) throw new Error('Enter a price for at least one signature style.');
 
     const extras = (input.extras ?? []).map((extra) => {
         if (!SIGNING_EXTRA_KINDS.includes(extra.kind as SigningExtraKind)) throw new Error('Unknown extra type.');
@@ -96,8 +111,9 @@ export function validateSigningReport(input: SigningReportInput, now: Date = new
     const clean: CleanSigningReport = {
         signedOn,
         method,
-        pricePerSig: roundCents(input.pricePerSig),
-        freeCount: optionalInt(input.freeCount, 'Free signatures', 1000),
+        // The cheapest style stands in for the report in summaries and outlier checks.
+        pricePerSig: Math.min(...prices),
+        ...stylePrices,
         perPersonLimit: optionalInt(input.perPersonLimit, 'Per-person limit', 1000),
         extras,
     };
