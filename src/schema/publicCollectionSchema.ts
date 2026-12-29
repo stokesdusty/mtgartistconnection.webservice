@@ -1,0 +1,114 @@
+import { GraphQLBoolean, GraphQLID, GraphQLInt, GraphQLList, GraphQLNonNull, GraphQLObjectType, GraphQLString } from "graphql";
+import { isoDate } from "./schema";
+import { getPhotoStorage } from "../services/photoStorage";
+import { CollectionPhotoType } from "./collectionPhotoSchema";
+
+// What anyone, signed in or not, can see of a public collection (SOCIAL_FEATURES.md, Part 3).
+// Deliberately separate from CollectionPhotoType and UserType: no user ids, status,
+// version, review details, storage keys, names, emails or events. Only add a field here if
+// the plan says the public page shows it.
+
+const photoFields = {
+    id:              { type: GraphQLNonNull(GraphQLID), resolve: (p: any) => String(p._id) },
+    kind:            { type: GraphQLNonNull(GraphQLString) },
+    scryfallId:      { type: GraphQLString },
+    cardName:        { type: GraphQLNonNull(GraphQLString) },
+    artistName:      { type: GraphQLString },
+    artistIds:       { type: GraphQLNonNull(GraphQLList(GraphQLNonNull(GraphQLID))), resolve: (p: any) => (p.artistIds ?? []).map(String) },
+    set:             { type: GraphQLString },
+    collectorNumber: { type: GraphQLString },
+    creditName:      { type: GraphQLString },
+    signedAt:        { type: GraphQLString },
+    note:            { type: GraphQLString },
+    // The public copy, through the CDN.
+    imageUrl:        { type: GraphQLNonNull(GraphQLString), resolve: (p: any) => getPhotoStorage().publicUrl(p.publicKey) },
+    width:           { type: GraphQLNonNull(GraphQLInt) },
+    height:          { type: GraphQLNonNull(GraphQLInt) },
+    createdAt:       isoDate('createdAt'),
+};
+
+export const PublicPhotoType = new GraphQLObjectType({
+    name: "PublicPhotoType",
+    fields: () => photoFields,
+});
+
+/** A photo on an artist's page, with whose collection it's from. */
+export const PublicArtistPhotoType = new GraphQLObjectType({
+    name: "PublicArtistPhotoType",
+    fields: () => ({
+        ...photoFields,
+        username: { type: GraphQLNonNull(GraphQLString) },
+    }),
+});
+
+const PublicPhotoCountsType = new GraphQLObjectType({
+    name: "PublicPhotoCountsType",
+    fields: () => ({
+        signed:     { type: GraphQLNonNull(GraphQLInt) },
+        altered:    { type: GraphQLNonNull(GraphQLInt) },
+        painted_ap: { type: GraphQLNonNull(GraphQLInt) },
+    }),
+});
+
+const cardFields = {
+    scryfallId:      { type: GraphQLNonNull(GraphQLString) },
+    cardName:        { type: GraphQLNonNull(GraphQLString) },
+    artistName:      { type: GraphQLString },
+    set:             { type: GraphQLNonNull(GraphQLString) },
+    collectorNumber: { type: GraphQLNonNull(GraphQLString) },
+};
+
+const ChecklistOwnedCardType = new GraphQLObjectType({
+    name: "ChecklistOwnedCardType",
+    fields: () => ({
+        ...cardFields,
+        signedNonfoil:   { type: GraphQLNonNull(GraphQLBoolean) },
+        signedFoil:      { type: GraphQLNonNull(GraphQLBoolean) },
+        artistProof:     { type: GraphQLNonNull(GraphQLBoolean) },
+        artistProofFoil: { type: GraphQLNonNull(GraphQLBoolean) },
+    }),
+});
+
+const ChecklistCardType = new GraphQLObjectType({
+    name: "ChecklistCardType",
+    fields: () => cardFields,
+});
+
+const PublicChecklistType = new GraphQLObjectType({
+    name: "PublicChecklistType",
+    fields: () => ({
+        owned:    { type: GraphQLNonNull(GraphQLList(GraphQLNonNull(ChecklistOwnedCardType))) },
+        wishlist: { type: GraphQLNonNull(GraphQLList(GraphQLNonNull(ChecklistCardType))) },
+    }),
+});
+
+export const PublicCollectionType = new GraphQLObjectType({
+    name: "PublicCollectionType",
+    fields: () => ({
+        username:  { type: GraphQLNonNull(GraphQLString) },
+        bio:       { type: GraphQLNonNull(GraphQLString) },
+        // Approved photos of each kind, whatever the kind filter.
+        counts:    { type: GraphQLNonNull(PublicPhotoCountsType) },
+        // Newest first.
+        photos:    { type: GraphQLNonNull(GraphQLList(GraphQLNonNull(PublicPhotoType))) },
+        hasMore:   { type: GraphQLNonNull(GraphQLBoolean) },
+        // Null unless the owner chose to show it.
+        checklist: { type: PublicChecklistType },
+    }),
+});
+
+/** A report, for admins only. The photo is the admin view (a short-lived private link), so it still shows after a take-down. */
+export const CollectionReportType = new GraphQLObjectType({
+    name: "CollectionReportType",
+    fields: () => ({
+        id:               { type: GraphQLNonNull(GraphQLID), resolve: (r: any) => String(r._id) },
+        username:         { type: GraphQLString },
+        // Null when the whole page was reported.
+        photoId:          { type: GraphQLID, resolve: (r: any) => (r.photoId ? String(r.photoId) : null) },
+        photo:            { type: CollectionPhotoType },
+        reason:           { type: GraphQLNonNull(GraphQLString) },
+        reporterUsername: { type: GraphQLString },
+        createdAt:        isoDate('createdAt'),
+        resolvedAt:       isoDate('resolvedAt'),
+    }),
+});

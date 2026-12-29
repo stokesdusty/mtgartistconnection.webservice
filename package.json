@@ -10,6 +10,7 @@
     "test": "jest",
     "test:coverage": "jest --coverage",
     "backfill": "tsc && node dist/scripts/backfillArtistNames.js",
+    "participant-names": "tsc && node dist/scripts/participantDisplayNames.js",
     "test:integration": "jest --config jest.integration.config.js --runInBand",
     "dev:local": "tsc && node dist/scripts/localDev.js"
   },
@@ -54,6 +55,7 @@
     "node-cron": "^4.2.1",
     "nodemailer": "^10.0.16",
     "puppeteer": "^25.3.0",
+    "sharp": "^0.34.5",
     "uuid": "^9.0.0"
   }
 }

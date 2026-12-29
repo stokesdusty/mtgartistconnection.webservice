@@ -1,7 +1,8 @@
 import { Schema, Types, model } from "mongoose";
 
 export interface IUser {
-    name: string;
+    // No longer collected. Older accounts may still have one; nothing shows it to anyone.
+    name?: string;
     email: string;
     password: string;
     role: 'user' | 'admin';
@@ -20,12 +21,18 @@ export interface IUser {
     isVerifiedArtist: boolean;
     artistId?: Types.ObjectId;
     discordName: string;
+    username?: string;
+    usernameChangedAt?: Date;
+    sharedEvents: string[];
+    bio: string;
+    collectionPublic: boolean;
+    // The card checklist on the public page; only shown while collectionPublic is on.
+    checklistPublic: boolean;
 }
 
 const userSchema = new Schema<IUser>({
     name: {
         type: String,
-        required: true,
     },
     email: {
         type: String,
@@ -104,6 +111,35 @@ const userSchema = new Schema<IUser>({
         type: String,
         default: '',
     },
+    // Public handle (see services/usernames.ts). Unset until the user picks one: no
+    // default, so accounts without one stay out of the partial unique index below.
+    username: {
+        type: String,
+        trim: true,
+        lowercase: true,
+    },
+    // When the username was last changed (not first picked), for the 30-day limit.
+    usernameChangedAt: {
+        type: Date,
+    },
+    // Events (a subset of attendingEvents) where the user lets other attendees see
+    // their username. Removed whenever they unmark the event.
+    sharedEvents: {
+        type: [String],
+        default: [],
+    },
+    bio: {
+        type: String,
+        default: '',
+    },
+    collectionPublic: {
+        type: Boolean,
+        default: false,
+    },
+    checklistPublic: {
+        type: Boolean,
+        default: false,
+    },
 });
 
 // One account per artist. Partial so the many users without an artistId
@@ -111,6 +147,13 @@ const userSchema = new Schema<IUser>({
 userSchema.index(
     { artistId: 1 },
     { unique: true, partialFilterExpression: { artistId: { $type: "objectId" } } }
+);
+
+// Usernames are unique. Partial so the accounts that haven't picked one don't collide
+// on a missing value. Stored lowercase, so this also rules out case variants.
+userSchema.index(
+    { username: 1 },
+    { unique: true, partialFilterExpression: { username: { $type: "string" } } }
 );
 
 export default model<IUser>("User", userSchema);

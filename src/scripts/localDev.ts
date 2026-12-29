@@ -7,9 +7,12 @@ import { LOCAL_ACCOUNTS, LOCAL_INVITE_TOKEN, LOCAL_PASSWORD, seedLocalData } fro
 // `npm run dev:local`: the API on a throwaway MongoDB, for testing with the frontend's
 // `npm run start:local`. It never uses MONGODB_URI, so it can't reach the real database;
 // it doesn't run scheduled jobs; and it logs emails instead of sending them.
-// Data lives in .local-db/ between runs. Delete that folder to start over.
+// Data lives in .local-db/ between runs, and uploaded photos in .local-photos/. Delete
+// those folders to start over.
 
 const DB_PATH = path.resolve(__dirname, '../../.local-db');
+// Collection photos, in place of the private S3 bucket and CloudFront. Gitignored.
+const PHOTO_PATH = path.resolve(__dirname, '../../.local-photos');
 const MONGO_PORT = 27018;   // not 27017, so it never collides with a real local MongoDB
 const API_PORT = '8080';
 // The frontend's `npm run start:local` runs on 3001, so local logins never mix with a normal `npm start` session.
@@ -31,6 +34,9 @@ async function main() {
         REFRESH_TOKEN_SECRET: 'local-dev-only-refresh-secret',
         DISABLE_JOBS: 'true',
         DISABLE_EMAIL: 'true',
+        PHOTO_STORAGE: 'local',
+        LOCAL_PHOTO_DIR: PHOTO_PATH,
+        LOCAL_PHOTO_BASE_URL: `http://localhost:${API_PORT}`,
     });
 
     await mongoose.connect(uri);

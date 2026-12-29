@@ -130,15 +130,15 @@ export async function notifyCancelled(orderId: unknown) {
 export async function notifyAdminsOfReport(orderId: unknown, reporterId: unknown, reason: string) {
     const [order, reporter, admins] = await Promise.all([
         loadOrder(orderId),
-        User.findById(reporterId).select('name email').lean(),
+        User.findById(reporterId).select('username email').lean(),
         User.find({ role: 'admin' }).select('email').lean(),
     ]);
     if (!order) return;
-    const organizer = await User.findById(order.userId).select('name email').lean();
+    const organizer = await User.findById(order.userId).select('username email').lean();
     const email = groupOrderReportEmail({
         ...base(order),
-        organizer: `${organizer?.name ?? 'unknown'} (${organizer?.email ?? 'no email'})${order.groupOrder?.organizerDiscordName ? `, Discord ${order.groupOrder.organizerDiscordName}` : ''}`,
-        reporter: `${reporter?.name ?? 'Someone'} (${reporter?.email ?? 'no email'})`,
+        organizer: `${organizer?.username ?? 'no username'} (${organizer?.email ?? 'no email'})${order.groupOrder?.organizerDiscordName ? `, Discord ${order.groupOrder.organizerDiscordName}` : ''}`,
+        reporter: `${reporter?.username ?? 'no username'} (${reporter?.email ?? 'no email'})`,
         reason,
     });
     for (const admin of admins) if (admin.email) await sendEmail(admin.email, email.subject, email.html);

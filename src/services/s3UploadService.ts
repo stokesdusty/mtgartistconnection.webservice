@@ -1,11 +1,12 @@
 import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { v4 as uuidv4 } from "uuid";
 
-const S3_BUCKET = "mtgartistconnection";
-const AWS_REGION = process.env.AWS_REGION || "us-west-1";
+// The public bucket, served through CloudFront at CDN_BASE_URL.
+export const S3_BUCKET = "mtgartistconnection";
+export const AWS_REGION = process.env.AWS_REGION || "us-west-1";
 export const CDN_BASE_URL =process.env.CDN_BASE_URL || "https://d25ut0vhqgdazl.cloudfront.net";
 
-const s3Client = new S3Client({
+export const s3Client = new S3Client({
   region: AWS_REGION,
   credentials: {
     accessKeyId: process.env.AWS_ACCESS_KEY_ID!,

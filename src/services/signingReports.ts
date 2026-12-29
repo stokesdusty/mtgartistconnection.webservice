@@ -21,7 +21,8 @@ const METHODS_WITH_EVENT: SigningMethod[] = ['convention', 'store_event'];
 const EMAIL_PATTERN = /[\w.+-]+\s*(@|\(at\)|\[at\])\s*[\w-]+\s*(\.|\(dot\)|\[dot\])\s*[a-z]{2,}/i;
 // North American style numbers; leaves dates like 2026-08-15 alone.
 const PHONE_PATTERN = /(?:\+?\d{1,2}[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/;
-const URL_PATTERN = /(https?:\/\/|www\.)\S+|\b[\w-]+\.(com|net|org|io|co|me|art|shop|store|link|us|uk|ca)\b/i;
+// Also catches links without a scheme ("//evil", "url=//site"), which browsers still follow.
+const URL_PATTERN = /(https?:\/\/|www\.)\S+|(^|[\s"'(=])\/\/\w|\b[\w-]+\.(com|net|org|io|co|me|art|shop|store|link|us|uk|ca)\b/i;
 // Case-sensitive on purpose: "123 Main Street" matches, "2 hours down the road" doesn't.
 const STREET_PATTERN = /\b\d{1,5}\s+([A-Z][\w']*\s){1,3}(Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Way|Place|Pl)\b/;
 const PO_BOX_PATTERN = /\bp\.?\s?o\.?\s+box\b/i;

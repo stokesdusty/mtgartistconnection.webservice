@@ -25,6 +25,8 @@ import sitemapRouter from './routes/sitemap';
 import publicArtistRouter from './routes/publicArtist';
 import publicArtistsRouter from './routes/publicArtists';
 import groupOrderShareRouter from './routes/groupOrderShare';
+import collectionShareRouter from './routes/collectionShare';
+import localPhotosRouter from './routes/localPhotos';
 
 // Dotenv config
 config();
@@ -87,6 +89,9 @@ app.use('/sitemap.xml', sitemapRouter);
 app.use('/api/public/artist', publicArtistRouter);
 app.use('/api/public/artists', publicArtistsRouter);
 app.use('/share/group-order', groupOrderShareRouter);
+app.use('/share/collection', collectionShareRouter);
+// npm run dev:local only: collection photos from the local folder instead of S3/CloudFront.
+if (process.env.PHOTO_STORAGE === 'local') app.use('/local-photos', localPhotosRouter);
 
 app.get('/.well-known/security.txt', (_req, res) => {
     res.type('text/plain');

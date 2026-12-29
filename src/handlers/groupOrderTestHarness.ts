@@ -20,7 +20,7 @@ export function useTestDatabase() {
         mongo = await MongoMemoryServer.create();
         await mongoose.connect(mongo.getUri());
         await Promise.all([User.init(), SigningBatch.init(), GroupOrderParticipant.init()]);
-        const make = (name: string, discordName = '') => User.create({ name, email: `${name}@test.local`, password: 'not-a-real-hash', discordName });
+        const make = (name: string, discordName = '') => User.create({ username: name, email: `${name}@test.local`, password: 'not-a-real-hash', discordName });
         const [organizer, alice, bob] = await Promise.all([make('runner', 'card.runner'), make('alice', 'alice.collects'), make('bob')]);
         Object.assign(users, { organizer: String(organizer._id), alice: String(alice._id), bob: String(bob._id) });
     });

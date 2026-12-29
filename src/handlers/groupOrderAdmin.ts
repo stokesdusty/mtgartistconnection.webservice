@@ -21,7 +21,7 @@ const GroupOrderReportType = new GraphQLObjectType({
     fields: () => ({
         id:            { type: GraphQLNonNull(GraphQLID) },
         reason:        { type: GraphQLNonNull(GraphQLString) },
-        reporterName:  { type: GraphQLString },
+        reporterUsername: { type: GraphQLString },
         reporterEmail: { type: GraphQLString },
         createdAt:     isoDate('createdAt'),
         resolvedAt:    isoDate('resolvedAt'),
@@ -36,7 +36,7 @@ const AdminGroupOrderType = new GraphQLObjectType({
         name:                 { type: GraphQLNonNull(GraphQLString) },
         status:               { type: GraphQLNonNull(GraphQLString) },
         createdAt:            { type: GraphQLString },
-        organizerName:        { type: GraphQLString },
+        organizerUsername:    { type: GraphQLString },
         organizerEmail:       { type: GraphQLString },
         organizerDiscordName: { type: GraphQLString },
         inviteToken:          { type: GraphQLString },
@@ -55,7 +55,7 @@ async function adminView(batchIds: unknown[]) {
         GroupOrderParticipant.find({ orderId: { $in: batchIds }, status: 'approved' }).select('orderId').lean(),
         GroupOrderReport.find({ orderId: { $in: batchIds } }).sort({ createdAt: -1 }).lean(),
     ]);
-    const people = await User.find({ _id: { $in: [...batches.map((b) => b.userId), ...reports.map((r) => r.reporterId)] } }).select('name email').lean();
+    const people = await User.find({ _id: { $in: [...batches.map((b) => b.userId), ...reports.map((r) => r.reporterId)] } }).select('username email').lean();
     const person = (id: unknown) => people.find((p) => String(p._id) === String(id));
 
     return batches.map((b) => {
@@ -65,7 +65,7 @@ async function adminView(batchIds: unknown[]) {
             name: b.name,
             status: b.groupOrder!.status,
             createdAt: b.createdAt,
-            organizerName: person(b.userId)?.name ?? null,
+            organizerUsername: person(b.userId)?.username ?? null,
             organizerEmail: person(b.userId)?.email ?? null,
             organizerDiscordName: b.groupOrder!.organizerDiscordName,
             inviteToken: b.groupOrder!.inviteToken,
@@ -75,7 +75,7 @@ async function adminView(batchIds: unknown[]) {
             reports: theirReports.map((r) => ({
                 ...r,
                 id: String(r._id),
-                reporterName: person(r.reporterId)?.name ?? null,
+                reporterUsername: person(r.reporterId)?.username ?? null,
                 reporterEmail: person(r.reporterId)?.email ?? null,
             })),
             disabled: !!b.groupOrder!.disabledAt,

@@ -385,8 +385,11 @@ export const groupOrderMutations: GraphQLFieldConfigMap<any, any> = {
             const blocked = joinError(batch.groupOrder as any, String(batch.userId) === String(context.userId), existing);
             if (blocked) throw new Error(blocked);
 
-            const user = await User.findById(context.userId).select('name discordName').lean();
+            // The organizer knows participants by username (and Discord name, if given), never
+            // by anything private. Accounts from before usernames pick one first.
+            const user = await User.findById(context.userId).select('username discordName').lean();
             if (!user) throw new Error('User not found.');
+            if (!user.username) throw new Error('Choose a username before joining a group order.');
             const discord = normalizeDiscordName(discordName) || user.discordName || '';
             if (discord && !user.discordName) await User.updateOne({ _id: context.userId }, { $set: { discordName: discord } });
 
@@ -396,7 +399,7 @@ export const groupOrderMutations: GraphQLFieldConfigMap<any, any> = {
                 // unique index, so a request that raced with a decline can't undo it.
                 request = await GroupOrderParticipant.findOneAndUpdate(
                     { orderId: batch._id, userId: context.userId, status: { $in: ['left'] } },
-                    { $set: { status: 'requested', displayName: user.name, discordName: discord, termsAcceptedAt: new Date() } },
+                    { $set: { status: 'requested', displayName: user.username, discordName: discord, termsAcceptedAt: new Date() } },
                     { upsert: true, setDefaultsOnInsert: true, new: true },
                 ).lean();
             } catch (err) {

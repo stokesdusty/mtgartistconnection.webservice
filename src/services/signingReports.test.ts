@@ -17,6 +17,8 @@ describe('containsContactDetails', () => {
         'call 555-123-4567',
         'text (555) 123 4567',
         'see https://example.com/prices',
+        'go to //evil for more',
+        '<meta content=0;url=//evil>',
         'her shop is artist.store',
         'mail to 123 Main Street',
         'PO Box 42',
@@ -29,6 +31,7 @@ describe('containsContactDetails', () => {
         'signed on 2026-08-15 at the booth',
         'drove 2 hours down the road for this',
         'very kind, did a quick sketch too',
+        'signed and/or doodled, 1/2 price',
     ])('allows %s', (text) => {
         expect(containsContactDetails(text)).toBe(false);
     });

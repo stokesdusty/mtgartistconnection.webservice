@@ -42,6 +42,19 @@ describe('group order lifecycle', () => {
         expect(await myView(order.id, bob)).toMatchObject({ privateInstructions: 'Ship to 123 Main Street.', me: { status: 'approved' } });
     });
 
+    it('needs a username to join, and shows the organizer that username, never a real name', async () => {
+        const order = await createOrder();
+        await setStatus(order.id, 'open');
+        await User.updateOne({ _id: bob }, { $set: { name: 'Robert Private' }, $unset: { username: 1 } });
+        await expect(join(order.inviteToken, bob)).rejects.toThrow('Choose a username before joining a group order.');
+
+        await User.updateOne({ _id: bob }, { $set: { username: 'bob' }, $unset: { name: 1 } });
+        await join(order.inviteToken, bob);
+        const view = await organizerView(order.id);
+        expect(view.participants).toEqual([expect.objectContaining({ displayName: 'bob' })]);
+        expect(JSON.stringify(view)).not.toContain('Robert Private');
+    });
+
     it("doesn't let the organizer join, or declined people back in", async () => {
         const order = await createOrder();
         await setStatus(order.id, 'open');

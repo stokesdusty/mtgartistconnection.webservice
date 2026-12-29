@@ -37,6 +37,11 @@ import { matchSetArtists } from "../services/setArtists";
 import { groupOrderMutations, groupOrderQueries } from "./groupOrders";
 import { groupOrderProgressMutations } from "./groupOrderProgress";
 import { groupOrderAdminMutations, groupOrderAdminQueries } from "./groupOrderAdmin";
+import { socialMutations, socialQueries } from "./social";
+import { collectionPhotoMutations, collectionPhotoQueries } from "./collectionPhotos";
+import { collectionPhotoAdminMutations, collectionPhotoAdminQueries } from "./collectionPhotoAdmin";
+import { collectionMutations, collectionQueries } from "./collections";
+import { cleanUsername } from "../services/usernames";
 import { mongoProductStore, resolveTcgplayerProducts } from "../services/tcgplayerProducts";
 import { recordArtistUpdate } from "../services/artistChangeTracker";
 import { ADMIN_PREVIEW_ARTIST_NAME, ARTIST_EDITABLE_FIELDS, diffArtistProfile, hasArtistAccess, usesAdminPreviewArtist, validateArtistProfileUpdate } from "../services/artistProfile";
@@ -250,6 +255,10 @@ const RootQuery = new GraphQLObjectType({
     fields: {
         ...groupOrderQueries,
         ...groupOrderAdminQueries,
+        ...socialQueries,
+        ...collectionPhotoQueries,
+        ...collectionPhotoAdminQueries,
+        ...collectionQueries,
         // Get all artists
         artists: {
             type: GraphQLList(ArtistType),
@@ -263,11 +272,13 @@ const RootQuery = new GraphQLObjectType({
             async resolve() {
                 const cached = cacheGet<any[]>('artistNames');
                 if (cached) return cached;
-                const result = await Artist.find()
-                    .select('name filename')
+                // scryfall_name and alternate_names let the photo form match a Scryfall
+                // artist to ours; GraphQL only sends the fields a query asks for.
+                const result = (await Artist.find()
+                    .select('name filename scryfall_name alternate_names')
                     .sort({ name: 1 })
                     .collation({ locale: 'en', caseLevel: true })
-                    .lean();
+                    .lean()).map((a) => ({ ...a, id: String(a._id) }));
                 cacheSet('artistNames', result);
                 return result;
             },
@@ -1004,13 +1015,13 @@ const RootQuery = new GraphQLObjectType({
                     .lean();
                 const userIds = [...new Set(reports.map((r) => String(r.userId)))];
                 const [users, approvedCounts] = await Promise.all([
-                    User.find({ _id: { $in: userIds } }, { name: 1 }).lean(),
+                    User.find({ _id: { $in: userIds } }, { username: 1 }).lean(),
                     SigningReport.aggregate([
                         { $match: { userId: { $in: reports.map((r) => r.userId) }, status: 'approved' } },
                         { $group: { _id: '$userId', count: { $sum: 1 } } },
                     ]),
                 ]);
-                const nameById = new Map(users.map((u: any) => [String(u._id), u.name]));
+                const usernameById = new Map(users.map((u: any) => [String(u._id), u.username]));
                 const approvedById = new Map(approvedCounts.map((c: any) => [String(c._id), c.count]));
                 const medians = new Map<string, number | null>();
                 for (const artistName of new Set(reports.map((r) => r.artistName))) {
@@ -1018,7 +1029,7 @@ const RootQuery = new GraphQLObjectType({
                 }
                 return reports.map((r) => ({
                     ...r,
-                    submitterName: nameById.get(String(r.userId)) ?? null,
+                    submitterUsername: usernameById.get(String(r.userId)) ?? null,
                     submitterApprovedCount: approvedById.get(String(r.userId)) ?? 0,
                     artistMedianPrice: medians.get(r.artistName) ?? null,
                 }));
@@ -1043,19 +1054,29 @@ const mutations = new GraphQLObjectType({
         ...groupOrderMutations,
         ...groupOrderProgressMutations,
         ...groupOrderAdminMutations,
+        ...socialMutations,
+        ...collectionPhotoMutations,
+        ...collectionPhotoAdminMutations,
+        ...collectionMutations,
          // user signup
          signup: {
             type: AuthResponseType,
             args: {
-                name: { type: GraphQLNonNull(GraphQLString) },
+                // Ignored: real names are no longer collected. Still accepted so older copies
+                // of the site can sign people up.
+                name: { type: GraphQLString },
                 email: { type: GraphQLNonNull(GraphQLString) },
                 password: { type: GraphQLNonNull(GraphQLString) },
+                // Chosen by the user; never filled in from the email.
+                username: { type: GraphQLNonNull(GraphQLString) },
             },
-            async resolve(parent, {name, email, password}) {
-                if (!name.trim() || name.length > 100) throw new Error("Please enter a valid name");
+            async resolve(parent, {email, password, username: rawUsername}) {
                 if (!EMAIL_REGEX.test(email) || email.length > 254) throw new Error("Please enter a valid email address");
                 const passwordError = validatePassword(password);
                 if (passwordError) throw new Error(passwordError);
+                const username = cleanUsername(rawUsername);
+                // Checked up front for a clear message; the unique index still decides races (below).
+                if (await User.exists({ username })) throw new Error("That username is taken.");
 
                 let existingUser: HydratedDocument<IUser> | null;
                 try {
@@ -1063,7 +1084,7 @@ const mutations = new GraphQLObjectType({
                     if(existingUser) throw new Error("User already exists");
                     const encryptedPassword = hashSync(password);
                     // Default role is 'user', will be set by model default
-                    const user = new User({name, email, password: encryptedPassword});
+                    const user = new User({email, username, password: encryptedPassword});
                     const savedUser = await user.save();
 
                     // Generate JWT token with user role
@@ -1080,7 +1101,8 @@ const mutations = new GraphQLObjectType({
                         refreshToken,
                         user: savedUser
                     };
-                } catch (err) {
+                } catch (err: any) {
+                    if (err?.code === 11000 && err.keyPattern?.username) throw new Error("That username is taken.");
                     throw new Error("User Signup Failed. Try again.");
                 }
             },
@@ -1899,7 +1921,8 @@ const mutations = new GraphQLObjectType({
             },
         },
         // Mark (or unmark) a signing event the user plans to attend. Idempotent;
-        // returns the user so the client cache picks up the new list.
+        // returns the user so the client cache picks up the new list. Unmarking also
+        // stops sharing their username for the event, in the same update.
         setEventAttendance: {
             type: UserType,
             args: {
@@ -1918,7 +1941,7 @@ const mutations = new GraphQLObjectType({
                     context.userId,
                     attending
                         ? { $addToSet: { attendingEvents: eventId } }
-                        : { $pull: { attendingEvents: eventId } },
+                        : { $pull: { attendingEvents: eventId, sharedEvents: eventId } },
                 );
                 if (!before) throw new Error("User not found");
 

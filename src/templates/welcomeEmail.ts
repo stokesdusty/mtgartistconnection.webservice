@@ -15,7 +15,7 @@ const STEPS = [
   {
     title: 'Track your cards',
     body: 'Mark cards as signed, wishlisted, or artist proofs, and keep tabs on batches you send out with the signing tracker.',
-    link: [`${SITE_URL}/yourcards`, 'Your cards'],
+    link: [`${SITE_URL}/yourcards`, 'Your collection'],
   },
 ];
 

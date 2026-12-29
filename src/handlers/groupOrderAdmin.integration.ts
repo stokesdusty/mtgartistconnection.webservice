@@ -19,8 +19,8 @@ beforeAll(async () => {
 afterEach(() => GroupOrderReport.deleteMany({}));
 
 const REPORT = `mutation($o: ID!, $r: String!) { reportGroupOrder(orderId: $o, reason: $r) { success message } }`;
-const ADMIN_LIST = `query($r: Boolean) { adminGroupOrders(reportedOnly: $r) { id name status organizerEmail participantCount openReportCount disabled disabledReason
-    reports { reason reporterEmail resolvedAt } } }`;
+const ADMIN_LIST = `query($r: Boolean) { adminGroupOrders(reportedOnly: $r) { id name status organizerUsername organizerEmail participantCount openReportCount disabled disabledReason
+    reports { reason reporterUsername reporterEmail resolvedAt } } }`;
 const asAdmin = (source: string, variables: Record<string, unknown> = {}) => run(source, variables, admin, 'admin');
 const report = (orderId: string, userId: string, reason = 'This organizer is asking for payment outside the order.') => run(REPORT, { o: orderId, r: reason }, userId);
 
@@ -47,8 +47,8 @@ describe('reports', () => {
         await expect(run(ADMIN_LIST, {}, users.alice)).rejects.toThrow('Admin privileges required');
         const reported = (await asAdmin(ADMIN_LIST, { r: true })).adminGroupOrders;
         expect(reported).toEqual([expect.objectContaining({
-            id: order.id, organizerEmail: 'runner@test.local', participantCount: 1, openReportCount: 1,
-            reports: [expect.objectContaining({ reporterEmail: 'alice@test.local', resolvedAt: null })],
+            id: order.id, organizerUsername: 'runner', organizerEmail: 'runner@test.local', participantCount: 1, openReportCount: 1,
+            reports: [expect.objectContaining({ reporterUsername: 'alice', reporterEmail: 'alice@test.local', resolvedAt: null })],
         })]);
         expect((await asAdmin(ADMIN_LIST)).adminGroupOrders).toHaveLength(2);
 

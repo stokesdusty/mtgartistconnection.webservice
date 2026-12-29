@@ -2,6 +2,7 @@ import { GraphQLID, GraphQLObjectType, GraphQLString, GraphQLNonNull, GraphQLSca
 import User from "../models/User";
 import { CDN_BASE_URL } from "../services/s3UploadService";
 import { listSignatureExamples } from "../services/signatureExamples";
+import { usernameChangeableAt } from "../services/usernames";
 
 export const SignatureExampleType = new GraphQLObjectType({
     name: "SignatureExampleType",
@@ -68,7 +69,8 @@ export const UserType = new GraphQLObjectType({
     name: "UserType",
     fields: () => ({
         id: { type: GraphQLNonNull(GraphQLID) },
-        name: { type: GraphQLNonNull(GraphQLString) },
+        // Still answered so older copies of the site keep working; new accounts have none.
+        name: { type: GraphQLString, deprecationReason: "Real names are no longer collected. Use username." },
         email: { type: GraphQLNonNull(GraphQLString) },
         role: { type: GraphQLNonNull(GraphQLString) },
         emailPreferences: { type: EmailPreferencesType },
@@ -78,6 +80,18 @@ export const UserType = new GraphQLObjectType({
         isVerifiedArtist: { type: GraphQLBoolean },
         artistId: { type: GraphQLID, resolve: (parent) => parent.artistId ? String(parent.artistId) : null },
         discordName: { type: GraphQLString },
+        // Only ever returned to the user themselves (me, auth responses); other people
+        // see a username through EventAttendeeType, never through UserType.
+        username: { type: GraphQLString },
+        // ISO time from which the username can be changed again; null if it can be now.
+        usernameChangeableAt: {
+            type: GraphQLString,
+            resolve: (parent: any) => usernameChangeableAt(parent.usernameChangedAt)?.toISOString() ?? null,
+        },
+        bio: { type: GraphQLString },
+        collectionPublic: { type: GraphQLBoolean },
+        checklistPublic: { type: GraphQLBoolean },
+        sharedEvents: { type: GraphQLList(GraphQLString) },
     }),
 });
 
@@ -453,7 +467,7 @@ export const SigningReportType = new GraphQLObjectType({
         status:          { type: GraphQLString },
         rejectionReason: { type: GraphQLString },
         createdAt:       isoDate('createdAt'),
-        submitterName:          { type: GraphQLString },
+        submitterUsername:      { type: GraphQLString },
         submitterApprovedCount: { type: GraphQLInt },
         artistMedianPrice:      { type: GraphQLFloat },
     }),
