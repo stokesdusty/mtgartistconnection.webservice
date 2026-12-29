@@ -3,7 +3,7 @@ import { containsContactDetails } from "./signingReports";
 // Public collections (SOCIAL_FEATURES.md, Part 3): what a bio may say, which photos are
 // public, and the limits on reports.
 
-export const MAX_BIO_LENGTH = 160;
+export const MAX_BIO_LENGTH = 240;
 export const COLLECTION_PAGE_SIZE = 24;
 export const MAX_ARTIST_PHOTOS = 24;
 export const DEFAULT_ARTIST_PHOTOS = 12;

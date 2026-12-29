@@ -6,9 +6,9 @@ describe('cleanBio', () => {
         expect(cleanBio(null)).toBe('');
     });
 
-    it('allows 160 characters', () => {
-        expect(cleanBio('a'.repeat(160))).toHaveLength(160);
-        expect(() => cleanBio('a'.repeat(161))).toThrow('Keep your bio to 160 characters.');
+    it('allows 240 characters', () => {
+        expect(cleanBio('a'.repeat(240))).toHaveLength(240);
+        expect(() => cleanBio('a'.repeat(241))).toThrow('Keep your bio to 240 characters.');
     });
 
     it('refuses contact details', () => {

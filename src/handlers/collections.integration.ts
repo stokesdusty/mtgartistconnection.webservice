@@ -123,9 +123,9 @@ describe('setCollectionProfile', () => {
         expect(await setProfile(carol, false, { bio: 'Hi' })).toMatchObject({ bio: 'Hi', collectionPublic: false });
     });
 
-    it('limits the bio to 160 characters with no contact details', async () => {
-        expect((await setProfile(alice, false, { bio: 'x'.repeat(160) })).bio).toHaveLength(160);
-        await expect(setProfile(alice, false, { bio: 'x'.repeat(161) })).rejects.toThrow('Keep your bio to 160 characters.');
+    it('limits the bio to 240 characters with no contact details', async () => {
+        expect((await setProfile(alice, false, { bio: 'x'.repeat(240) })).bio).toHaveLength(240);
+        await expect(setProfile(alice, false, { bio: 'x'.repeat(241) })).rejects.toThrow('Keep your bio to 240 characters.');
         for (const bio of ['Mail me at alice@example.com', 'Call 916-555-0134', 'See https://example.com/mine', 'Trades at 123 Main Street']) {
             await expect(setProfile(alice, true, { bio })).rejects.toThrow("Your bio can't include emails, phone numbers, addresses or links.");
         }
