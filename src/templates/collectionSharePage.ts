@@ -17,12 +17,12 @@ const LOGO = 'https://www.mtgartistconnection.com/logo.png';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** "4 signed cards · 1 altered card · 2 painted APs", or a line saying there are none yet. */
+/** "4 signed cards · 1 altered card · 2 artist proofs", or a line saying there are none yet. */
 export function photoCountText({ signed, altered, painted_ap }: CollectionShareSummary['counts']): string {
     const parts = [
         signed ? plural(signed, 'signed card') : '',
         altered ? plural(altered, 'altered card') : '',
-        painted_ap ? plural(painted_ap, 'painted AP') : '',
+        painted_ap ? plural(painted_ap, 'artist proof') : '',
     ].filter(Boolean);
     return parts.length ? parts.join(' · ') : 'No photos yet';
 }

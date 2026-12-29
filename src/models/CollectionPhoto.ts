@@ -1,7 +1,7 @@
 import { Schema, Types, model } from "mongoose";
 import { PHOTO_KINDS, PHOTO_STATUSES, PhotoKind, PhotoStatus } from "../services/collectionPhotos";
 
-// A photo of a card someone owns: signed, altered or a painted artist proof. Separate from
+// A photo of a card someone owns: signed, altered or an artist proof. Separate from
 // UserCardCollection because one person can have several photos of the same card.
 // The image lives in the private bucket (privateKey); publicKey is only set while approved.
 

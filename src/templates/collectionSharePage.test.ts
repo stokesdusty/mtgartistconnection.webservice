@@ -3,7 +3,7 @@ import { collectionSharePage, photoCountText, unavailableCollectionPage } from '
 describe('photoCountText', () => {
     it('lists the kinds there are, in the singular when there is one', () => {
         expect(photoCountText({ signed: 1, altered: 0, painted_ap: 0 })).toBe('1 signed card');
-        expect(photoCountText({ signed: 3, altered: 1, painted_ap: 2 })).toBe('3 signed cards · 1 altered card · 2 painted APs');
+        expect(photoCountText({ signed: 3, altered: 1, painted_ap: 2 })).toBe('3 signed cards · 1 altered card · 2 artist proofs');
         expect(photoCountText({ signed: 0, altered: 0, painted_ap: 0 })).toBe('No photos yet');
     });
 });

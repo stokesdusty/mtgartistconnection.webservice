@@ -76,7 +76,7 @@ describe('cleanPhotoInput', () => {
     });
 
     it('requires a known kind and a card name', () => {
-        expect(() => cleanPhotoInput(input({ kind: 'forged' }))).toThrow('Choose signed, altered or painted artist proof.');
+        expect(() => cleanPhotoInput(input({ kind: 'forged' }))).toThrow('Choose signed, altered or artist proof.');
         expect(() => cleanPhotoInput(input({ cardName: '   ' }))).toThrow('Choose the card in the photo.');
     });
 

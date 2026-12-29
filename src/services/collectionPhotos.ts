@@ -71,7 +71,7 @@ function noContact(text: string, label: string): string {
 
 /** Trims, limits and checks a photo's details. Throws an Error with a user-facing message. */
 export function cleanPhotoInput(input: PhotoInput): PhotoDetails {
-    if (!PHOTO_KINDS.includes(input.kind as PhotoKind)) throw new Error('Choose signed, altered or painted artist proof.');
+    if (!PHOTO_KINDS.includes(input.kind as PhotoKind)) throw new Error('Choose signed, altered or artist proof.');
 
     const cardName = limited(input.cardName, MAX_CARD_NAME_LENGTH, 'Card name');
     if (!cardName) throw new Error('Choose the card in the photo.');
