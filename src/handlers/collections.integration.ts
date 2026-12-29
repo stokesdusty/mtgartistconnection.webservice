@@ -198,7 +198,8 @@ describe('publicCollection', () => {
 
     it('has public types with none of the private fields', () => {
         const fields = (name: string) => Object.keys((schema.getType(name) as GraphQLObjectType).getFields()).sort();
-        expect(fields('PublicCollectionType')).toEqual(['bio', 'checklist', 'counts', 'hasMore', 'photos', 'username']);
+        expect(fields('PublicCollectionType')).toEqual(['bio', 'checklist', 'counts', 'folders', 'hasMore', 'photos', 'total', 'username']);
+        expect(fields('PublicFolderType')).toEqual(['count', 'id', 'name']);
         expect(fields('PublicPhotoType')).toEqual([
             'artistIds', 'artistName', 'cardName', 'collectorNumber', 'createdAt', 'creditName', 'height', 'id', 'imageUrl', 'kind', 'note', 'scryfallId', 'set', 'signedAt', 'width',
         ]);

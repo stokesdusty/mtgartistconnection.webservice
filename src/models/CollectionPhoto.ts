@@ -28,6 +28,11 @@ export interface ICollectionPhoto {
     publicKey?: string;
     width: number;
     height: number;
+    // One of the owner's photoFolders, or none.
+    folderId?: Types.ObjectId;
+    // The owner's chosen order (PHOTO_ORDER in services/photoFolders.ts). Neither this nor
+    // the folder is a detail: changing them doesn't send a photo back to review.
+    position?: number;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -54,14 +59,16 @@ const collectionPhotoSchema = new Schema<ICollectionPhoto>({
     publicKey:       { type: String },
     width:           { type: Number, required: true },
     height:          { type: Number, required: true },
+    folderId:        { type: Schema.Types.ObjectId },
+    position:        { type: Number },
 }, { timestamps: true });
 
-// The owner's list, newest first.
-collectionPhotoSchema.index({ userId: 1, createdAt: -1 });
+// The owner's list, in their order.
+collectionPhotoSchema.index({ userId: 1, position: 1, createdAt: -1 });
 // The review queue, oldest first.
 collectionPhotoSchema.index({ status: 1, createdAt: 1 });
-// Approved photos on a public collection.
-collectionPhotoSchema.index({ userId: 1, status: 1, createdAt: -1 });
+// Approved photos on a public collection, in the owner's order.
+collectionPhotoSchema.index({ userId: 1, status: 1, position: 1, createdAt: -1 });
 // Approved photos on an artist's page.
 collectionPhotoSchema.index({ artistIds: 1, status: 1, createdAt: -1 });
 

@@ -78,6 +78,12 @@ export function cleanPhotoInput(input: PhotoInput): PhotoDetails {
 
     const scryfallId = clean(input.scryfallId).toLowerCase();
     if (scryfallId && !SCRYFALL_ID.test(scryfallId)) throw new Error("That card couldn't be found. Choose it again.");
+    const artistName = limited(input.artistName, MAX_ARTIST_NAME_LENGTH, 'Artist name');
+    // Without a Scryfall card, the name and artist were typed in, and show on public pages.
+    if (!scryfallId) {
+        noContact(cardName, 'The name');
+        noContact(artistName, 'Artist name');
+    }
 
     const artistIds = [...new Set((input.artistIds ?? []).map((id) => clean(id)))];
     if (artistIds.length > MAX_ARTISTS_PER_PHOTO) throw new Error(`Choose up to ${MAX_ARTISTS_PER_PHOTO} artists.`);
@@ -87,7 +93,7 @@ export function cleanPhotoInput(input: PhotoInput): PhotoDetails {
         kind: input.kind as PhotoKind,
         scryfallId,
         cardName,
-        artistName: limited(input.artistName, MAX_ARTIST_NAME_LENGTH, 'Artist name'),
+        artistName,
         artistIds,
         set: limited(input.set, MAX_SET_LENGTH, 'Set code').toLowerCase(),
         collectorNumber: limited(input.collectorNumber, MAX_COLLECTOR_NUMBER_LENGTH, 'Collector number'),

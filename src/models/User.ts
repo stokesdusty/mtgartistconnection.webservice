@@ -28,6 +28,8 @@ export interface IUser {
     collectionPublic: boolean;
     // The card checklist on the public page; only shown while collectionPublic is on.
     checklistPublic: boolean;
+    // Folders for collection photos, in the order the owner sees them.
+    photoFolders: { _id: Types.ObjectId; name: string }[];
 }
 
 const userSchema = new Schema<IUser>({
@@ -139,6 +141,10 @@ const userSchema = new Schema<IUser>({
     checklistPublic: {
         type: Boolean,
         default: false,
+    },
+    photoFolders: {
+        type: [{ name: { type: String, required: true } }],
+        default: [],
     },
 });
 

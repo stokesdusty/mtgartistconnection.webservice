@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { proxiedVisitorIp } from '../middleware/rateLimiter';
-import { newestPublicPhotos, publicOwner, publicPhotoCounts } from '../handlers/collections';
+import { publicPhotos, publicOwner, publicPhotoCounts } from '../handlers/collections';
 import { getPhotoStorage } from '../services/photoStorage';
 import { collectionSharePage, unavailableCollectionPage } from '../templates/collectionSharePage';
 import { publicSiteUrl } from '../templates/siteUrl';
@@ -59,7 +59,7 @@ router.get('/:username', shareSourceRateLimiter, shareRateLimiter, async (req: R
 
         const [counts, [newest]] = await Promise.all([
             publicPhotoCounts(owner._id),
-            newestPublicPhotos(owner._id, { limit: 1 }),
+            publicPhotos(owner._id, { limit: 1 }),
         ]);
         return res.send(collectionSharePage({
             username: owner.username,

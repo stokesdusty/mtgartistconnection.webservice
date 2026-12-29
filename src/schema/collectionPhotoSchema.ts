@@ -59,6 +59,7 @@ export const CollectionPhotoType = new GraphQLObjectType({
         },
         width:           { type: GraphQLNonNull(GraphQLInt) },
         height:          { type: GraphQLNonNull(GraphQLInt) },
+        folderId:        { type: GraphQLID, resolve: (p: any) => (p.folderId ? String(p.folderId) : null) },
         createdAt:       isoDate('createdAt'),
         // Admin review queue only; null elsewhere. A username, never the account's name or email.
         submitterUsername:      { type: GraphQLString },

@@ -18,6 +18,7 @@ import {
     photoCapMessage,
     uploadLimitMessage,
 } from "../services/collectionPhotos";
+import { PHOTO_ORDER } from "../services/photoFolders";
 import { processPhoto } from "../services/photoImages";
 import { getPhotoStorage, PhotoStorage } from "../services/photoStorage";
 import { recordActivity } from "../services/activityLog";
@@ -93,7 +94,7 @@ export const collectionPhotoQueries: GraphQLFieldConfigMap<any, any> = {
         async resolve(_parent, _args, context) {
             requireAuth(context.isAuthenticated);
             return CollectionPhoto.find({ userId: context.userId })
-                .sort({ createdAt: -1 })
+                .sort(PHOTO_ORDER)
                 .limit(MAX_PHOTOS_PER_USER)
                 .lean();
         },

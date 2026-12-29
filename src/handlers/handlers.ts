@@ -44,6 +44,7 @@ import { socialMutations, socialQueries } from "./social";
 import { collectionPhotoMutations, collectionPhotoQueries } from "./collectionPhotos";
 import { collectionPhotoAdminMutations, collectionPhotoAdminQueries } from "./collectionPhotoAdmin";
 import { collectionMutations, collectionQueries } from "./collections";
+import { photoFolderMutations, photoFolderQueries } from "./photoFolders";
 import { cleanUsername } from "../services/usernames";
 import { mongoProductStore, resolveTcgplayerProducts } from "../services/tcgplayerProducts";
 import { recordArtistUpdate } from "../services/artistChangeTracker";
@@ -265,6 +266,7 @@ const RootQuery = new GraphQLObjectType({
         ...collectionPhotoQueries,
         ...collectionPhotoAdminQueries,
         ...collectionQueries,
+        ...photoFolderQueries,
         // Get all artists
         artists: {
             type: GraphQLList(ArtistType),
@@ -1107,6 +1109,7 @@ const mutations = new GraphQLObjectType({
         ...collectionPhotoMutations,
         ...collectionPhotoAdminMutations,
         ...collectionMutations,
+        ...photoFolderMutations,
          // user signup
          signup: {
             type: AuthResponseType,

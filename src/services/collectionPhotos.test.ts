@@ -26,6 +26,16 @@ const input = (overrides: Partial<PhotoInput> = {}): PhotoInput => ({
 });
 
 describe('cleanPhotoInput', () => {
+    it('takes a typed-in name and artist without a Scryfall card, with no contact details', () => {
+        const typed = cleanPhotoInput(input({ scryfallId: null, set: null, collectorNumber: null, cardName: ' Goblin  token playmat ', artistName: ' Kaja Foglio ' }));
+        expect(typed).toMatchObject({ scryfallId: '', cardName: 'Goblin token playmat', artistName: 'Kaja Foglio', set: '', collectorNumber: '' });
+        expect(cleanPhotoInput(input({ scryfallId: null, artistName: null })).artistName).toBe('');
+        expect(() => cleanPhotoInput(input({ scryfallId: null, cardName: 'Buy at www.shop.test' })))
+            .toThrow("The name can't include emails, phone numbers, addresses or links.");
+        expect(() => cleanPhotoInput(input({ scryfallId: null, artistName: 'me@example.com' })))
+            .toThrow("Artist name can't include emails, phone numbers, addresses or links.");
+    });
+
     it('trims and normalizes every field', () => {
         expect(cleanPhotoInput(input())).toEqual({
             kind: 'signed',

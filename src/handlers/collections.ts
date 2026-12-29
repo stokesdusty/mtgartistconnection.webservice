@@ -12,6 +12,7 @@ import {
     cleanBio, cleanReportReason, COLLECTION_NOT_FOUND, COLLECTION_PAGE_SIZE, DEFAULT_ARTIST_PHOTOS, lookupUsername,
     MAX_ARTIST_PHOTOS, PUBLIC_PHOTO_FILTER,
 } from "../services/publicCollections";
+import { PHOTO_ORDER } from "../services/photoFolders";
 import { syncPublicCopiesQuietly } from "./collectionPublishing";
 import { isDuplicateKey } from "./groupOrderAccess";
 import { recordActivity } from "../services/activityLog";
@@ -22,7 +23,10 @@ import { recordActivity } from "../services/activityLog";
 // off, never appear.
 
 type Photo = ICollectionPhoto & { _id: Types.ObjectId };
-type PublicOwner = { _id: Types.ObjectId; username: string; bio?: string; checklistPublic?: boolean };
+type PublicOwner = {
+    _id: Types.ObjectId; username: string; bio?: string; checklistPublic?: boolean;
+    photoFolders?: { _id: Types.ObjectId; name: string }[];
+};
 export type PhotoCounts = Record<PhotoKind, number>;
 
 const MAX_OFFSET = 10_000;
@@ -34,14 +38,14 @@ export async function publicOwner(rawUsername: string | null | undefined): Promi
     const username = lookupUsername(rawUsername);
     if (!username) return null;
     return User.findOne({ username, collectionPublic: true })
-        .select('username bio checklistPublic')
+        .select('username bio checklistPublic photoFolders')
         .lean<PublicOwner>();
 }
 
-/** Approved photos of each kind in a public collection. */
-export async function publicPhotoCounts(ownerId: Types.ObjectId): Promise<PhotoCounts> {
+/** Approved photos of each kind in a public collection, or in one of its folders. */
+export async function publicPhotoCounts(ownerId: Types.ObjectId, folderId?: Types.ObjectId | null): Promise<PhotoCounts> {
     const rows = await CollectionPhoto.aggregate<{ _id: PhotoKind; count: number }>([
-        { $match: { userId: ownerId, ...PUBLIC_PHOTO_FILTER } },
+        { $match: { userId: ownerId, ...PUBLIC_PHOTO_FILTER, ...(folderId && { folderId }) } },
         { $group: { _id: '$kind', count: { $sum: 1 } } },
     ]);
     const counts: PhotoCounts = { signed: 0, altered: 0, painted_ap: 0 };
@@ -49,12 +53,33 @@ export async function publicPhotoCounts(ownerId: Types.ObjectId): Promise<PhotoC
     return counts;
 }
 
-export function newestPublicPhotos(ownerId: Types.ObjectId, { kind, offset = 0, limit }: { kind?: PhotoKind | null; offset?: number; limit: number }) {
-    return CollectionPhoto.find({ userId: ownerId, ...PUBLIC_PHOTO_FILTER, ...(kind && { kind }) })
-        .sort({ createdAt: -1, _id: -1 })
+/** Approved photos in the owner's order (PHOTO_ORDER), optionally of one kind and in one folder. */
+export function publicPhotos(
+    ownerId: Types.ObjectId,
+    { kind, folderId, offset = 0, limit }: { kind?: PhotoKind | null; folderId?: Types.ObjectId | null; offset?: number; limit: number },
+) {
+    return CollectionPhoto.find({ userId: ownerId, ...PUBLIC_PHOTO_FILTER, ...(kind && { kind }), ...(folderId && { folderId }) })
+        .sort(PHOTO_ORDER)
         .skip(offset)
         .limit(limit)
         .lean<Photo[]>();
+}
+
+/**
+ * The owner's folders that have approved photos in them, in the owner's order, with how
+ * many. Empty folders, and photos in none, aren't listed.
+ */
+async function publicFolders(owner: PublicOwner) {
+    const folders = owner.photoFolders ?? [];
+    if (!folders.length) return [];
+    const rows = await CollectionPhoto.aggregate<{ _id: Types.ObjectId; count: number }>([
+        { $match: { userId: owner._id, ...PUBLIC_PHOTO_FILTER, folderId: { $in: folders.map((f) => f._id) } } },
+        { $group: { _id: '$folderId', count: { $sum: 1 } } },
+    ]);
+    const counts = new Map(rows.map((r) => [String(r._id), r.count]));
+    return folders
+        .filter((f) => counts.has(String(f._id)))
+        .map((f) => ({ id: String(f._id), name: f.name, count: counts.get(String(f._id))! }));
 }
 
 /** Approved photo counts for the people in ownerIds whose collections are public, in one query. */
@@ -102,25 +127,32 @@ export const collectionQueries: GraphQLFieldConfigMap<any, any> = {
         args: {
             username: { type: GraphQLNonNull(GraphQLString) },
             kind: { type: GraphQLString },
+            folder: { type: GraphQLID },
             offset: { type: GraphQLInt },
             limit: { type: GraphQLInt },
         },
-        async resolve(_parent, { username, kind, offset, limit }: { username: string; kind?: string | null; offset?: number | null; limit?: number | null }) {
+        async resolve(_parent, { username, kind, folder, offset, limit }: { username: string; kind?: string | null; folder?: string | null; offset?: number | null; limit?: number | null }) {
             if (kind && !(PHOTO_KINDS as readonly string[]).includes(kind)) throw new Error("Unknown photo kind.");
             const owner = await publicOwner(username);
             if (!owner) throw new Error(COLLECTION_NOT_FOUND);
 
             const skip = clampInt(offset, 0, 0, MAX_OFFSET);
             const pageSize = clampInt(limit, COLLECTION_PAGE_SIZE, 1, COLLECTION_PAGE_SIZE);
-            const [page, counts, list] = await Promise.all([
-                newestPublicPhotos(owner._id, { kind: kind as PhotoKind | null, offset: skip, limit: pageSize + 1 }),
-                publicPhotoCounts(owner._id),
+            // A folder that's gone (an old link) shows the whole collection, as the page does.
+            const folderId = (owner.photoFolders ?? []).find((f) => String(f._id) === folder)?._id ?? null;
+            const [page, counts, total, folders, list] = await Promise.all([
+                publicPhotos(owner._id, { kind: kind as PhotoKind | null, folderId, offset: skip, limit: pageSize + 1 }),
+                publicPhotoCounts(owner._id, folderId),
+                folderId ? CollectionPhoto.countDocuments({ userId: owner._id, ...PUBLIC_PHOTO_FILTER }) : null,
+                publicFolders(owner),
                 owner.checklistPublic ? checklist(owner._id) : null,
             ]);
             return {
                 username: owner.username,
                 bio: owner.bio ?? '',
                 counts,
+                total: total ?? Object.values(counts).reduce((a, b) => a + b, 0),
+                folders,
                 photos: page.slice(0, pageSize),
                 hasMore: page.length > pageSize,
                 checklist: list,

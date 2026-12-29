@@ -82,14 +82,28 @@ const PublicChecklistType = new GraphQLObjectType({
     }),
 });
 
+const PublicFolderType = new GraphQLObjectType({
+    name: "PublicFolderType",
+    fields: () => ({
+        id:    { type: GraphQLNonNull(GraphQLID) },
+        name:  { type: GraphQLNonNull(GraphQLString) },
+        // Approved photos in it.
+        count: { type: GraphQLNonNull(GraphQLInt) },
+    }),
+});
+
 export const PublicCollectionType = new GraphQLObjectType({
     name: "PublicCollectionType",
     fields: () => ({
         username:  { type: GraphQLNonNull(GraphQLString) },
         bio:       { type: GraphQLNonNull(GraphQLString) },
-        // Approved photos of each kind, whatever the kind filter.
+        // Approved photos of each kind in the chosen folder (or all of them), whatever the kind filter.
         counts:    { type: GraphQLNonNull(PublicPhotoCountsType) },
-        // Newest first.
+        // Approved photos in the whole collection, whatever the filters.
+        total:     { type: GraphQLNonNull(GraphQLInt) },
+        // The owner's folders that have approved photos, in the owner's order.
+        folders:   { type: GraphQLNonNull(GraphQLList(GraphQLNonNull(PublicFolderType))) },
+        // In the owner's order: ones they haven't placed first, newest first, then the rest.
         photos:    { type: GraphQLNonNull(GraphQLList(GraphQLNonNull(PublicPhotoType))) },
         hasMore:   { type: GraphQLNonNull(GraphQLBoolean) },
         // Null unless the owner chose to show it.
