@@ -14,6 +14,7 @@ import {
 } from "../services/publicCollections";
 import { syncPublicCopiesQuietly } from "./collectionPublishing";
 import { isDuplicateKey } from "./groupOrderAccess";
+import { recordActivity } from "../services/activityLog";
 
 // Public collections (SOCIAL_FEATURES.md, Part 3): the owner's settings, the public page,
 // photos on artist pages, and reports. Everything public goes through publicOwner() and
@@ -198,12 +199,16 @@ export const collectionMutations: GraphQLFieldConfigMap<any, any> = {
 
             // The username check is part of the update, so it can't be skipped by a race.
             const filter = isPublic ? { _id: context.userId, username: { $type: 'string' } } : { _id: context.userId };
-            const result = await User.updateOne(filter, { $set: update });
-            if (!result.matchedCount) {
+            // The old value says whether the page actually turned on or off.
+            const before = await User.findOneAndUpdate(filter, { $set: update }).select('collectionPublic').lean();
+            if (!before) {
                 if (isPublic && (await User.exists({ _id: context.userId }))) {
                     throw new Error("Choose a username before making your collection public.");
                 }
                 throw new Error("User not found");
+            }
+            if (!!before.collectionPublic !== isPublic) {
+                await recordActivity('collection_visibility', isPublic ? 'public' : 'private');
             }
             await syncPublicCopiesQuietly(context.userId);
             return User.findById(context.userId);
@@ -243,6 +248,7 @@ export const collectionMutations: GraphQLFieldConfigMap<any, any> = {
                 }
                 throw err;
             }
+            await recordActivity('collection_reported', photo ? 'photo' : 'page');
             return { success: true, message: 'Thanks. An admin will look at this.' };
         },
     },

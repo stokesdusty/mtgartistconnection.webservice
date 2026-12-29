@@ -9,6 +9,7 @@ import { cleanRejectionReason, MAX_ARTISTS_PER_PHOTO } from "../services/collect
 import { getPhotoStorage } from "../services/photoStorage";
 import { checkArtists, cleanUp } from "./collectionPhotos";
 import { isPublic, syncPublicCopiesQuietly } from "./collectionPublishing";
+import { recordActivity } from "../services/activityLog";
 
 // Admin review of collection photos (SOCIAL_FEATURES.md, Part 2). Unlike signing reports
 // there are no trusted submitters: every photo other people could see is approved here
@@ -99,9 +100,14 @@ export const collectionPhotoAdminMutations: GraphQLFieldConfigMap<any, any> = {
                     reviewedAt: new Date(),
                     ...(correctedArtists && { artistIds: correctedArtists }),
                 };
-                return status === 'approved'
+                const result = status === 'approved'
                     ? await approve(photo, reviewed)
                     : await reject(photo, cleanRejectionReason(rejectionReason), reviewed);
+                if (result.success) {
+                    const outcome = status === 'approved' ? 'approved' : photo.status === 'approved' ? 'taken_down' : 'declined';
+                    await recordActivity('photo_reviewed', outcome);
+                }
+                return result;
             } catch (err: any) {
                 return { success: false, message: err.message || "Failed to review photo" };
             }

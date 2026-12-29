@@ -18,10 +18,13 @@ import SigningBatch from "../models/SigningBatch";
 import LinkClick from "../models/LinkClick";
 import PriceClick from "../models/PriceClick";
 import PageView from "../models/PageView";
+import CollectionPhoto from "../models/CollectionPhoto";
+import CollectionReport from "../models/CollectionReport";
+import { PUBLIC_PHOTO_FILTER } from "../services/publicCollections";
 import { monthlyVisitorHash } from "../services/visitorHash";
 import { isBotUserAgent } from "../services/botDetection";
 import ActivityEvent from "../models/ActivityEvent";
-import { ACTIVITY_TYPES, CLIENT_ACTIVITY_TYPES, recordActivity } from "../services/activityLog";
+import { ACTIVITY_TYPES, CLIENT_ACTIVITY_TYPES, SOCIAL_ACTIVITY_TYPES, recordActivity } from "../services/activityLog";
 import SigningReport from "../models/SigningReport";
 import ArtistEditLog from "../models/ArtistEditLog";
 import { generateToken, generateRefreshToken, verifyRefreshToken, requireAuth, requireAdmin } from "../middleware/auth";
@@ -161,6 +164,9 @@ function rangeToDate(range?: string | null): Date | null {
 
 // Page-view filter for the human-only stats. Views logged before bot detection have no flag and count as human.
 const HUMAN_VIEWS = { bot: { $ne: true } };
+
+// Page loads of someone's public collection, /u/<username>.
+const PUBLIC_COLLECTION_PATH = /^\/u\/[^/]+$/;
 
 // Buckets timestamps into calendar days in US Pacific time so "today" and the
 // daily charts agree on where one day ends and the next begins.
@@ -940,6 +946,49 @@ const RootQuery = new GraphQLObjectType({
                         return { key: `${e.name} (${year})`, count: r.count };
                     })
                     .sort((a, b) => b.count - a.count);
+            },
+        },
+        // The social features on one admin panel. The first group counts what happened in the
+        // range; the "total_" keys are how things stand now, whatever the range.
+        socialStats: {
+            type: GraphQLNonNull(GraphQLList(GraphQLNonNull(ClickStatType))),
+            args: { range: { type: GraphQLString } },
+            async resolve(_parent, { range }, context) {
+                requireAdmin(context.isAuthenticated, context.userRole);
+                const since = rangeToDate(range);
+                const timeMatch = since ? { timestamp: { $gte: since } } : {};
+                const [rows, collectionViews, usernames, publicCollections, publicPhotos, waiting, openReports] = await Promise.all([
+                    ActivityEvent.aggregate([
+                        { $match: { ...timeMatch, type: { $in: SOCIAL_ACTIVITY_TYPES } } },
+                        { $group: { _id: { type: '$type', detail: '$detail' }, count: { $sum: 1 } } },
+                    ]),
+                    PageView.countDocuments({ ...timeMatch, ...HUMAN_VIEWS, path: PUBLIC_COLLECTION_PATH }),
+                    User.countDocuments({ username: { $type: 'string' } }),
+                    User.countDocuments({ collectionPublic: true, username: { $type: 'string' } }),
+                    CollectionPhoto.countDocuments(PUBLIC_PHOTO_FILTER),
+                    CollectionPhoto.countDocuments({ status: 'pending' }),
+                    CollectionReport.countDocuments({ open: true }),
+                ]);
+                const count = (type: string, detail?: string) => rows
+                    .filter((r: any) => r._id.type === type && (detail === undefined || r._id.detail === detail))
+                    .reduce((sum: number, r: any) => sum + r.count, 0);
+                return [
+                    { key: 'username_chosen', count: count('username_chosen') },
+                    { key: 'attendee_name_shared', count: count('attendee_name_shared') },
+                    { key: 'photo_uploaded', count: count('photo_uploaded') },
+                    { key: 'photo_approved', count: count('photo_reviewed', 'approved') },
+                    { key: 'photo_declined', count: count('photo_reviewed', 'declined') },
+                    { key: 'photo_taken_down', count: count('photo_reviewed', 'taken_down') },
+                    { key: 'collection_made_public', count: count('collection_visibility', 'public') },
+                    { key: 'collection_made_private', count: count('collection_visibility', 'private') },
+                    { key: 'collection_reported', count: count('collection_reported') },
+                    { key: 'public_collection_view', count: collectionViews },
+                    { key: 'total_usernames', count: usernames },
+                    { key: 'total_public_collections', count: publicCollections },
+                    { key: 'total_public_photos', count: publicPhotos },
+                    { key: 'total_photos_waiting', count: waiting },
+                    { key: 'total_open_reports', count: openReports },
+                ];
             },
         },
         activityStats: {

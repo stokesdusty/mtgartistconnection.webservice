@@ -9,6 +9,7 @@ import { cleanUsername, usernameChangeableAt, usernameChangeCutoff, usernameCool
 import { eventHasEnded } from "../services/eventDates";
 import { isDuplicateKey } from "./groupOrderAccess";
 import { publicPhotoCountsByOwner } from "./collections";
+import { recordActivity } from "../services/activityLog";
 
 // Usernames and "who else is going" (SOCIAL_FEATURES.md, Part 1). Names are only ever
 // shown to signed-in people going to the same event, and only for attendees who chose
@@ -89,6 +90,7 @@ export const socialMutations: GraphQLFieldConfigMap<any, any> = {
             try {
                 const user = await User.findOneAndUpdate(filter, update, { new: true });
                 if (!user) throw new Error("Your username was just changed. Reload and try again.");
+                await recordActivity('username_chosen', current.username ? 'changed' : 'first');
                 return user;
             } catch (err) {
                 if (isDuplicateKey(err)) throw new Error("That username is taken.");
@@ -116,12 +118,17 @@ export const socialMutations: GraphQLFieldConfigMap<any, any> = {
             if (eventHasEnded(await loadEventEnd(eventId))) throw new Error("This event has ended.");
             // One update that only matches while the user has a username and is going,
             // so unmarking the event at the same moment can't leave them sharing.
-            const user = await User.findOneAndUpdate(
+            const before = await User.findOneAndUpdate(
                 { _id: context.userId, attendingEvents: eventId, username: { $type: 'string' } },
                 { $addToSet: { sharedEvents: eventId } },
-                { new: true },
-            );
-            if (user) return user;
+            ).select('sharedEvents').lean();
+            if (before) {
+                // Counted only when it changes, not on a repeat of the same choice.
+                if (!(before.sharedEvents ?? []).some((id) => String(id) === String(eventId))) {
+                    await recordActivity('attendee_name_shared');
+                }
+                return User.findById(context.userId);
+            }
 
             const current = await User.findById(context.userId).select('username attendingEvents').lean();
             if (!current) throw new Error("User not found");
