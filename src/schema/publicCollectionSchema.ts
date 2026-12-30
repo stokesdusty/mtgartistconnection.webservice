@@ -111,6 +111,29 @@ export const PublicCollectionType = new GraphQLObjectType({
     }),
 });
 
+/** One public collection in the directory: its username, bio, how many photos and the first one. */
+export const PublicCollectionSummaryType = new GraphQLObjectType({
+    name: "PublicCollectionSummaryType",
+    fields: () => ({
+        username:    { type: GraphQLNonNull(GraphQLString) },
+        bio:         { type: GraphQLNonNull(GraphQLString) },
+        photoCount:  { type: GraphQLNonNull(GraphQLInt) },
+        // The owner's first approved photo, in their order, through the CDN. Null with no photos.
+        coverUrl:    { type: GraphQLString, resolve: (c: any) => (c.coverKey ? getPhotoStorage().publicUrl(c.coverKey) : null) },
+        coverWidth:  { type: GraphQLInt },
+        coverHeight: { type: GraphQLInt },
+    }),
+});
+
+export const PublicCollectionListType = new GraphQLObjectType({
+    name: "PublicCollectionListType",
+    fields: () => ({
+        // By username, A to Z.
+        collections: { type: GraphQLNonNull(GraphQLList(GraphQLNonNull(PublicCollectionSummaryType))) },
+        hasMore:     { type: GraphQLNonNull(GraphQLBoolean) },
+    }),
+});
+
 /** A report, for admins only. The photo is the admin view (a short-lived private link), so it still shows after a take-down. */
 export const CollectionReportType = new GraphQLObjectType({
     name: "CollectionReportType",

@@ -1055,6 +1055,14 @@ const RootQuery = new GraphQLObjectType({
                     .lean();
             },
         },
+        // Admin: how many reports are waiting for review, for the count in the menu.
+        pendingSigningReportCount: {
+            type: GraphQLInt,
+            async resolve(_parent, _args, context) {
+                requireAdmin(context.isAuthenticated, context.userRole);
+                return SigningReport.countDocuments({ status: 'pending' });
+            },
+        },
         pendingSigningReports: {
             type: GraphQLList(SigningReportType),
             args: { limit: { type: GraphQLInt, defaultValue: 50 } },
@@ -2642,8 +2650,7 @@ const mutations = new GraphQLObjectType({
                 }
 
                 const now = Date.now();
-                const [last24h, forArtist, approvedByUser] = await Promise.all([
-                    SigningReport.countDocuments({ userId: context.userId, createdAt: { $gte: new Date(now - 24 * 60 * 60 * 1000) } }),
+                const [forArtist, approvedByUser] = await Promise.all([
                     SigningReport.countDocuments({
                         userId: context.userId,
                         artistName: artist.name,
@@ -2651,7 +2658,7 @@ const mutations = new GraphQLObjectType({
                     }),
                     SigningReport.countDocuments({ userId: context.userId, status: 'approved' }),
                 ]);
-                const limitMessage = rateLimitMessage(last24h, forArtist);
+                const limitMessage = rateLimitMessage(forArtist);
                 if (limitMessage) throw new Error(limitMessage);
 
                 const { medianPrice } = await loadSigningSummary(artist.name);

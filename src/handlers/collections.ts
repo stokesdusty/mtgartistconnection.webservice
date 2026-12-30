@@ -6,7 +6,7 @@ import User from "../models/User";
 import UserCardCollection from "../models/UserCardCollection";
 import { requireAdmin, requireAuth } from "../middleware/auth";
 import { MutationResponseType, UserType } from "../schema/schema";
-import { CollectionReportType, PublicArtistPhotoType, PublicCollectionType } from "../schema/publicCollectionSchema";
+import { CollectionReportType, PublicArtistPhotoType, PublicCollectionListType, PublicCollectionType } from "../schema/publicCollectionSchema";
 import { PHOTO_KINDS, PhotoKind } from "../services/collectionPhotos";
 import {
     cleanBio, cleanReportReason, COLLECTION_NOT_FOUND, COLLECTION_PAGE_SIZE, DEFAULT_ARTIST_PHOTOS, lookupUsername,
@@ -30,6 +30,7 @@ type PublicOwner = {
 export type PhotoCounts = Record<PhotoKind, number>;
 
 const MAX_OFFSET = 10_000;
+const DIRECTORY_PAGE_SIZE = 48;
 const MAX_REPORTS_LISTED = 200;
 const PHOTO_NOT_FOUND = "Photo not found.";
 
@@ -120,7 +121,60 @@ async function checklist(ownerId: Types.ObjectId) {
 const clampInt = (value: number | null | undefined, fallback: number, min: number, max: number) =>
     Math.min(Math.max(Math.trunc(value ?? fallback), min), max);
 
+/** How many approved photos each owner has, and their first one in the owner's order, in one query. */
+async function photoSummaries(ownerIds: Types.ObjectId[]) {
+    if (!ownerIds.length) return new Map<string, { count: number; coverKey: string; coverWidth: number; coverHeight: number }>();
+    const rows = await CollectionPhoto.aggregate<{ _id: Types.ObjectId; count: number; coverKey: string; coverWidth: number; coverHeight: number }>([
+        { $match: { userId: { $in: ownerIds }, ...PUBLIC_PHOTO_FILTER } },
+        { $sort: PHOTO_ORDER },
+        {
+            $group: {
+                _id: '$userId',
+                count: { $sum: 1 },
+                coverKey: { $first: '$publicKey' },
+                coverWidth: { $first: '$width' },
+                coverHeight: { $first: '$height' },
+            },
+        },
+    ]);
+    return new Map(rows.map(({ _id, ...rest }) => [String(_id), rest]));
+}
+
 export const collectionQueries: GraphQLFieldConfigMap<any, any> = {
+    // Every public collection, by username. Works signed out.
+    publicCollections: {
+        type: GraphQLNonNull(PublicCollectionListType),
+        args: {
+            offset: { type: GraphQLInt },
+            limit: { type: GraphQLInt },
+        },
+        async resolve(_parent, { offset, limit }: { offset?: number | null; limit?: number | null }) {
+            const pageSize = clampInt(limit, DIRECTORY_PAGE_SIZE, 1, DIRECTORY_PAGE_SIZE);
+            const owners = await User.find({ collectionPublic: true, username: { $type: 'string' } })
+                .select('username bio')
+                .sort({ username: 1 })
+                .skip(clampInt(offset, 0, 0, MAX_OFFSET))
+                .limit(pageSize + 1)
+                .lean<PublicOwner[]>();
+            const page = owners.slice(0, pageSize);
+            const photos = await photoSummaries(page.map((o) => o._id));
+            return {
+                collections: page.map((o) => {
+                    const summary = photos.get(String(o._id));
+                    return {
+                        username: o.username,
+                        bio: o.bio ?? '',
+                        photoCount: summary?.count ?? 0,
+                        coverKey: summary?.coverKey ?? null,
+                        coverWidth: summary?.coverWidth ?? null,
+                        coverHeight: summary?.coverHeight ?? null,
+                    };
+                }),
+                hasMore: owners.length > pageSize,
+            };
+        },
+    },
+
     // Works signed out. An unknown username and a collection that's off get the same answer.
     publicCollection: {
         type: PublicCollectionType,

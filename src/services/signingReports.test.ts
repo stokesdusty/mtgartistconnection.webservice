@@ -88,10 +88,9 @@ describe('validateSigningReport', () => {
 });
 
 describe('rateLimitMessage', () => {
-    it('enforces the daily cap and per-artist cooldown', () => {
-        expect(rateLimitMessage(0, 0)).toBeNull();
-        expect(rateLimitMessage(5, 0)).toMatch('5 reports a day');
-        expect(rateLimitMessage(1, 1)).toMatch('last 7 days');
+    it('only enforces the per-artist cooldown', () => {
+        expect(rateLimitMessage(0)).toBeNull();
+        expect(rateLimitMessage(1)).toMatch('last 7 days');
     });
 });
 

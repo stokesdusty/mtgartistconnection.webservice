@@ -200,11 +200,12 @@ describe('publicCollection', () => {
         const fields = (name: string) => Object.keys((schema.getType(name) as GraphQLObjectType).getFields()).sort();
         expect(fields('PublicCollectionType')).toEqual(['bio', 'checklist', 'counts', 'folders', 'hasMore', 'photos', 'total', 'username']);
         expect(fields('PublicFolderType')).toEqual(['count', 'id', 'name']);
+        expect(fields('PublicCollectionSummaryType')).toEqual(['bio', 'coverHeight', 'coverUrl', 'coverWidth', 'photoCount', 'username']);
         expect(fields('PublicPhotoType')).toEqual([
             'artistIds', 'artistName', 'cardName', 'collectorNumber', 'createdAt', 'creditName', 'height', 'id', 'imageUrl', 'kind', 'note', 'scryfallId', 'set', 'signedAt', 'width',
         ]);
         expect(fields('PublicArtistPhotoType')).toEqual([...fields('PublicPhotoType'), 'username'].sort());
-        for (const type of ['PublicCollectionType', 'PublicPhotoType', 'PublicArtistPhotoType', 'ChecklistOwnedCardType', 'ChecklistCardType']) {
+        for (const type of ['PublicCollectionType', 'PublicCollectionSummaryType', 'PublicPhotoType', 'PublicArtistPhotoType', 'ChecklistOwnedCardType', 'ChecklistCardType']) {
             for (const banned of ['userId', 'status', 'version', 'reviewedBy', 'reviewedAt', 'rejectionReason', 'privateKey', 'publicKey', 'email', 'name', 'discordName']) {
                 expect(fields(type)).not.toContain(banned);
             }
@@ -291,6 +292,54 @@ describe('status checks behind the public copies', () => {
         expect(result.photos).toEqual([]);
         expect(result.counts).toEqual({ signed: 0, altered: 0, painted_ap: 0 });
         expect(await artistPhotos()).toEqual([]);
+    });
+});
+
+describe('publicCollections', () => {
+    const DIRECTORY = `query($o: Int, $l: Int) { publicCollections(offset: $o, limit: $l) {
+        hasMore collections { username bio photoCount coverUrl coverWidth coverHeight } } }`;
+    const directory = async (args: { offset?: number; limit?: number } = {}) =>
+        (await run(DIRECTORY, { o: args.offset ?? null, l: args.limit ?? null }, signedOut)).publicCollections;
+
+    it('works signed out and lists public collections by username, with photo counts and the first photo', async () => {
+        await User.updateOne({ _id: carol }, { $set: { username: 'carol_cards' } });
+        await photo(bob, { cardName: 'Older', age: 3 });
+        const newest = await photo(bob, { cardName: 'Newest', age: 1 });
+        await photo(bob, { status: 'pending', age: 0 });
+        await photo(alice, { status: 'private' });
+        await setProfile(bob, true, { bio: 'Tedin and Guay' });
+        await setProfile(alice, true);
+        await setProfile(carol, false);
+
+        const result = await directory();
+        expect(result.hasMore).toBe(false);
+        expect(result.collections.map((c: any) => [c.username, c.photoCount])).toEqual([['alice_cards', 0], ['bob_cards', 2]]);
+        expect(result.collections[0]).toMatchObject({ bio: '', coverUrl: null, coverWidth: null, coverHeight: null });
+        const bobs = result.collections[1];
+        expect(bobs).toMatchObject({ bio: 'Tedin and Guay', coverWidth: 80, coverHeight: 60 });
+        const stored = (await CollectionPhoto.findById(newest).lean())!;
+        expect(bobs.coverUrl).toBe(`http://photos.test/local-photos/public/${stored.publicKey}`);
+    });
+
+    it("uses the owner's chosen first photo as the cover", async () => {
+        const first = await photo(bob, { cardName: 'Chosen', age: 5 });
+        const second = await photo(bob, { cardName: 'Newer', age: 1 });
+        await CollectionPhoto.updateOne({ _id: first }, { $set: { position: 0 } });
+        await CollectionPhoto.updateOne({ _id: second }, { $set: { position: 1 } });
+        await setProfile(bob, true);
+        const stored = (await CollectionPhoto.findById(first).lean())!;
+        expect((await directory()).collections[0].coverUrl).toContain(stored.publicKey);
+    });
+
+    it('pages, 48 at most', async () => {
+        await setProfile(alice, true);
+        await setProfile(bob, true);
+        await User.updateOne({ _id: admin }, { $set: { collectionPublic: true } });
+        const first = await directory({ limit: 2 });
+        expect(first.collections.map((c: any) => c.username)).toEqual(['alice_cards', 'bob_cards']);
+        expect(first.hasMore).toBe(true);
+        const rest = await directory({ offset: 2, limit: 1000 });
+        expect(rest).toEqual({ hasMore: false, collections: [expect.objectContaining({ username: 'the_admin' })] });
     });
 });
 

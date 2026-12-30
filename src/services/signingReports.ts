@@ -12,7 +12,6 @@ export const SUMMARY_WINDOW_MONTHS = 24;
 export const TRUSTED_REPORTER_THRESHOLD = 3;
 // A price this many times above (or below) the artist's median always goes to review.
 export const OUTLIER_FACTOR = 3;
-export const DAILY_REPORT_LIMIT = 5;
 export const PER_ARTIST_COOLDOWN_DAYS = 7;
 
 const METHODS_WITH_TURNAROUND: SigningMethod[] = ['mail_in', 'signing_service'];
@@ -146,9 +145,11 @@ export function validateSigningReport(input: SigningReportInput, now: Date = new
     return clean;
 }
 
-/** Returns a user-facing message when the user has hit a submission limit, else null. */
-export function rateLimitMessage(reportsLast24h: number, reportsForArtistInCooldown: number): string | null {
-    if (reportsLast24h >= DAILY_REPORT_LIMIT) return `You can submit up to ${DAILY_REPORT_LIMIT} reports a day. Try again tomorrow.`;
+/**
+ * Returns a user-facing message when the user has hit a submission limit, else null. There's
+ * no daily cap: the only limit is one report per artist per cooldown.
+ */
+export function rateLimitMessage(reportsForArtistInCooldown: number): string | null {
     if (reportsForArtistInCooldown > 0) return `You've already reported on this artist in the last ${PER_ARTIST_COOLDOWN_DAYS} days.`;
     return null;
 }
