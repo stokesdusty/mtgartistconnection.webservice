@@ -13,6 +13,7 @@ import {
     MAX_ARTIST_PHOTOS, PUBLIC_PHOTO_FILTER,
 } from "../services/publicCollections";
 import { PHOTO_ORDER } from "../services/photoFolders";
+import { socialCounts, targetKey } from "../services/collectionSocial";
 import { syncPublicCopiesQuietly } from "./collectionPublishing";
 import { isDuplicateKey } from "./groupOrderAccess";
 import { recordActivity } from "../services/activityLog";
@@ -185,7 +186,7 @@ export const collectionQueries: GraphQLFieldConfigMap<any, any> = {
             offset: { type: GraphQLInt },
             limit: { type: GraphQLInt },
         },
-        async resolve(_parent, { username, kind, folder, offset, limit }: { username: string; kind?: string | null; folder?: string | null; offset?: number | null; limit?: number | null }) {
+        async resolve(_parent, { username, kind, folder, offset, limit }: { username: string; kind?: string | null; folder?: string | null; offset?: number | null; limit?: number | null }, context) {
             if (kind && !(PHOTO_KINDS as readonly string[]).includes(kind)) throw new Error("Unknown photo kind.");
             const owner = await publicOwner(username);
             if (!owner) throw new Error(COLLECTION_NOT_FOUND);
@@ -201,13 +202,17 @@ export const collectionQueries: GraphQLFieldConfigMap<any, any> = {
                 publicFolders(owner),
                 owner.checklistPublic ? checklist(owner._id) : null,
             ]);
+            const photos = page.slice(0, pageSize);
+            const viewerId = context?.isAuthenticated ? String(context.userId) : null;
+            const engagement = await socialCounts(owner._id, photos.map((p) => p._id), viewerId);
             return {
                 username: owner.username,
                 bio: owner.bio ?? '',
                 counts,
                 total: total ?? Object.values(counts).reduce((a, b) => a + b, 0),
                 folders,
-                photos: page.slice(0, pageSize),
+                ...engagement.get('collection')!,
+                photos: photos.map((p) => ({ ...p, ...engagement.get(targetKey(p._id))! })),
                 hasMore: page.length > pageSize,
                 checklist: list,
             };

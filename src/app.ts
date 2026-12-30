@@ -12,12 +12,10 @@ import { startPriceSyncScheduler } from './services/priceSyncService';
 import { startCardKingdomPriceSyncScheduler } from './services/cardKingdomPriceSync';
 import { authMiddleware } from './middleware/auth';
 import { graphqlRateLimiter, proxiedVisitorIp } from './middleware/rateLimiter';
-import { runDailyDigest } from './jobs/dailyDigest';
-import { runDailyEventDigest } from './jobs/dailyEventDigest';
+import { runDailyUpdates } from './jobs/dailyUpdates';
 import { runScryfallArtistSync } from './jobs/scryfallArtistSync';
 import { runSetArtistSync } from './jobs/setArtistSync';
 import SetArtists from './models/SetArtists';
-import { runDailyNewArtistDigest } from './jobs/dailyNewArtistDigest';
 import { runMountainMageSync } from './jobs/mountainMageSync';
 import { runGroupOrderCutoffReminders } from './jobs/groupOrderCutoffReminders';
 // import { runMarksSignatureSync } from './jobs/marksSignatureSync'; // cron disabled below
@@ -26,6 +24,7 @@ import publicArtistRouter from './routes/publicArtist';
 import publicArtistsRouter from './routes/publicArtists';
 import groupOrderShareRouter from './routes/groupOrderShare';
 import collectionShareRouter from './routes/collectionShare';
+import unsubscribeRouter from './routes/unsubscribe';
 import localPhotosRouter from './routes/localPhotos';
 
 // Dotenv config
@@ -50,6 +49,10 @@ app.use((req, res, next) =>
     ((req as any).userRole === 'admin' ? adminJsonParser : defaultJsonParser)(req, res, next)
 );
 app.use(express.urlencoded({ limit: '1mb', extended: true }));
+
+// Email unsubscribe links, ahead of CORS: the confirm page posts to itself (the API's own
+// origin), and mail apps post one-click unsubscribes with no origin at all.
+app.use('/unsubscribe', helmet(), unsubscribeRouter);
 
 // Configure CORS with whitelist of allowed origins
 const allowedOrigins = process.env.CORS_ORIGIN 
@@ -124,28 +127,17 @@ const scheduleJobs = () => {
     startPriceSyncScheduler();
     startCardKingdomPriceSyncScheduler();
 
-    // Start the daily digest schedulers
-    // Run artist digest daily at 8 PM (20:00) in server timezone
-    cron.schedule('0 20 * * *', async () => {
-        console.log('Triggering daily artist digest job...');
+    // The daily updates email (artist changes, local signing events, new artists in one), at
+    // 8 AM Pacific: early morning on the West Coast, late morning in the East. DST-aware.
+    cron.schedule('0 8 * * *', async () => {
+        console.log('Triggering daily updates email job...');
         try {
-            await runDailyDigest();
+            await runDailyUpdates();
         } catch (error) {
-            console.error('Daily artist digest job failed:', error);
+            console.error('Daily updates email job failed:', error);
         }
-    });
-    console.log('Daily artist digest cron job scheduled for 8 PM daily');
-
-    // Run event digest daily at 8 PM (20:00) in server timezone
-    cron.schedule('0 20 * * *', async () => {
-        console.log('Triggering daily event digest job...');
-        try {
-            await runDailyEventDigest();
-        } catch (error) {
-            console.error('Daily event digest job failed:', error);
-        }
-    });
-    console.log('Daily event digest cron job scheduled for 8 PM daily');
+    }, { timezone: 'America/Los_Angeles' });
+    console.log('Daily updates email cron job scheduled for 8 AM Pacific');
 
     // Run Scryfall artist sync daily at 4 PM PST (midnight UTC)
     cron.schedule('0 0 * * *', async () => {
@@ -168,17 +160,6 @@ const scheduleJobs = () => {
     SetArtists.estimatedDocumentCount()
         .then(count => (count === 0 ? runSetArtistSync() : undefined))
         .catch(error => console.error('Initial set artist sync failed:', error));
-
-    // Run new artist digest daily at 8 PM (20:00) in server timezone
-    cron.schedule('0 20 * * *', async () => {
-        console.log('Triggering daily new artist digest job...');
-        try {
-            await runDailyNewArtistDigest();
-        } catch (error) {
-            console.error('Daily new artist digest job failed:', error);
-        }
-    });
-    console.log('Daily new artist digest cron job scheduled for 8 PM daily');
 
     // Run Mountain Mage Signatures sync daily at 5 AM UTC
     cron.schedule('0 5 * * *', async () => {

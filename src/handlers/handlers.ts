@@ -45,6 +45,8 @@ import { collectionPhotoMutations, collectionPhotoQueries } from "./collectionPh
 import { collectionPhotoAdminMutations, collectionPhotoAdminQueries } from "./collectionPhotoAdmin";
 import { collectionMutations, collectionQueries } from "./collections";
 import { photoFolderMutations, photoFolderQueries } from "./photoFolders";
+import { collectionSocialMutations, collectionSocialQueries } from "./collectionSocial";
+import { notificationMutations, notificationQueries } from "./notifications";
 import { cleanUsername } from "../services/usernames";
 import { mongoProductStore, resolveTcgplayerProducts } from "../services/tcgplayerProducts";
 import { recordArtistUpdate } from "../services/artistChangeTracker";
@@ -267,6 +269,8 @@ const RootQuery = new GraphQLObjectType({
         ...collectionPhotoAdminQueries,
         ...collectionQueries,
         ...photoFolderQueries,
+        ...collectionSocialQueries,
+        ...notificationQueries,
         // Get all artists
         artists: {
             type: GraphQLList(ArtistType),
@@ -1118,6 +1122,8 @@ const mutations = new GraphQLObjectType({
         ...collectionPhotoAdminMutations,
         ...collectionMutations,
         ...photoFolderMutations,
+        ...collectionSocialMutations,
+        ...notificationMutations,
          // user signup
          signup: {
             type: AuthResponseType,
@@ -1817,8 +1823,10 @@ const mutations = new GraphQLObjectType({
                 newArtistNotifications: { type: GraphQLNonNull(GraphQLBoolean) },
                 // Optional: clients that don't send it leave the saved value alone
                 allArtistUpdates: { type: GraphQLBoolean },
+                // Optional too: likes and comments on your collection, in the daily email
+                collectionActivity: { type: GraphQLBoolean },
             },
-            async resolve(parent, {siteUpdates, artistUpdates, localSigningEvents, newArtistNotifications, allArtistUpdates}, context) {
+            async resolve(parent, {siteUpdates, artistUpdates, localSigningEvents, newArtistNotifications, allArtistUpdates, collectionActivity}, context) {
                 // Require authentication
                 requireAuth(context.isAuthenticated);
 
@@ -1838,6 +1846,9 @@ const mutations = new GraphQLObjectType({
                     user.set('emailPreferences.newArtistNotifications', newArtistNotifications);
                     if (typeof allArtistUpdates === 'boolean') {
                         user.set('emailPreferences.allArtistUpdates', allArtistUpdates);
+                    }
+                    if (typeof collectionActivity === 'boolean') {
+                        user.set('emailPreferences.collectionActivity', collectionActivity);
                     }
 
                     // Mark the nested field as modified

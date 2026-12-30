@@ -12,5 +12,6 @@ module.exports = {
     }],
   },
   testMatch: ['**/src/**/*.test.ts'],
+  setupFiles: ['<rootDir>/jest.setup.js'],
   collectCoverageFrom: ['src/**/*.ts'],
 };

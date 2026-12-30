@@ -51,7 +51,7 @@ export const generateWelcomeEmail = (): string => {
       </div>
     `,
     footer: subscriberFooter(
-      `All emails are opt-in. We only email you about artists you follow, events in states you monitor, and site updates you've turned on. We never sell your data.`,
+      `Updates are opt-in: we only send what you turn on in Settings (artist, new artist and local event updates, and likes and comments on your collection), together in one daily email. If you join or run a group order, we also email you about it, and you can turn those off on the order's page. We never sell your data.`,
       [[`${SITE_URL}/settings`, 'Manage email preferences'], [SITE_URL, 'Visit MTG Artist Connection']],
     ),
   });

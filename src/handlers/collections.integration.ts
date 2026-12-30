@@ -198,14 +198,17 @@ describe('publicCollection', () => {
 
     it('has public types with none of the private fields', () => {
         const fields = (name: string) => Object.keys((schema.getType(name) as GraphQLObjectType).getFields()).sort();
-        expect(fields('PublicCollectionType')).toEqual(['bio', 'checklist', 'counts', 'folders', 'hasMore', 'photos', 'total', 'username']);
+        expect(fields('PublicCollectionType')).toEqual(['bio', 'checklist', 'commentCount', 'counts', 'folders', 'hasMore', 'likeCount', 'likedByMe', 'photos', 'total', 'username']);
         expect(fields('PublicFolderType')).toEqual(['count', 'id', 'name']);
         expect(fields('PublicCollectionSummaryType')).toEqual(['bio', 'coverHeight', 'coverUrl', 'coverWidth', 'photoCount', 'username']);
         expect(fields('PublicPhotoType')).toEqual([
-            'artistIds', 'artistName', 'cardName', 'collectorNumber', 'createdAt', 'creditName', 'height', 'id', 'imageUrl', 'kind', 'note', 'scryfallId', 'set', 'signedAt', 'width',
+            'artistIds', 'artistName', 'cardName', 'collectorNumber', 'commentCount', 'createdAt', 'creditName', 'height', 'id', 'imageUrl', 'kind',
+            'likeCount', 'likedByMe', 'note', 'scryfallId', 'set', 'signedAt', 'width',
         ]);
-        expect(fields('PublicArtistPhotoType')).toEqual([...fields('PublicPhotoType'), 'username'].sort());
-        for (const type of ['PublicCollectionType', 'PublicCollectionSummaryType', 'PublicPhotoType', 'PublicArtistPhotoType', 'ChecklistOwnedCardType', 'ChecklistCardType']) {
+        const engagement = ['commentCount', 'likeCount', 'likedByMe'];
+        expect(fields('PublicArtistPhotoType')).toEqual([...fields('PublicPhotoType').filter((f) => !engagement.includes(f)), 'username'].sort());
+        expect(fields('CollectionCommentType')).toEqual(['body', 'canDelete', 'createdAt', 'id', 'username']);
+        for (const type of ['PublicCollectionType', 'CollectionCommentType', 'PublicCollectionSummaryType', 'PublicPhotoType', 'PublicArtistPhotoType', 'ChecklistOwnedCardType', 'ChecklistCardType']) {
             for (const banned of ['userId', 'status', 'version', 'reviewedBy', 'reviewedAt', 'rejectionReason', 'privateKey', 'publicKey', 'email', 'name', 'discordName']) {
                 expect(fields(type)).not.toContain(banned);
             }

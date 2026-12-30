@@ -22,6 +22,7 @@ import { PHOTO_ORDER } from "../services/photoFolders";
 import { processPhoto } from "../services/photoImages";
 import { getPhotoStorage, PhotoStorage } from "../services/photoStorage";
 import { recordActivity } from "../services/activityLog";
+import { deletePhotoEngagement } from "../services/collectionSocial";
 
 // The member side of collection photos (SOCIAL_FEATURES.md, Part 2): adding, editing,
 // deleting and listing your own photos. Every lookup by id also matches the caller's
@@ -199,6 +200,7 @@ export const collectionPhotoMutations: GraphQLFieldConfigMap<any, any> = {
 
             await cleanUp('private photo', photo.privateKey, (s) => s.deletePrivate(photo.privateKey));
             if (photo.publicKey) await cleanUp('public photo', photo.publicKey, (s) => s.deletePublic(photo.publicKey!));
+            await deletePhotoEngagement(photo._id);
             return { success: true };
         },
     },

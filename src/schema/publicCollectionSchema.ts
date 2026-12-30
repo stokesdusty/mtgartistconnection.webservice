@@ -27,9 +27,17 @@ const photoFields = {
     createdAt:       isoDate('createdAt'),
 };
 
+// Likes and comments, and whether the person asking has liked it (false signed out).
+const engagementFields = {
+    likeCount:    { type: GraphQLNonNull(GraphQLInt), resolve: (x: any) => x.likeCount ?? 0 },
+    commentCount: { type: GraphQLNonNull(GraphQLInt), resolve: (x: any) => x.commentCount ?? 0 },
+    likedByMe:    { type: GraphQLNonNull(GraphQLBoolean), resolve: (x: any) => x.likedByMe ?? false },
+};
+
+/** A photo on a public collection page. */
 export const PublicPhotoType = new GraphQLObjectType({
     name: "PublicPhotoType",
-    fields: () => photoFields,
+    fields: () => ({ ...photoFields, ...engagementFields }),
 });
 
 /** A photo on an artist's page, with whose collection it's from. */
@@ -37,6 +45,7 @@ export const PublicArtistPhotoType = new GraphQLObjectType({
     name: "PublicArtistPhotoType",
     fields: () => ({
         ...photoFields,
+        // No likes or comments here; they're on the collection page.
         username: { type: GraphQLNonNull(GraphQLString) },
     }),
 });
@@ -108,6 +117,8 @@ export const PublicCollectionType = new GraphQLObjectType({
         hasMore:   { type: GraphQLNonNull(GraphQLBoolean) },
         // Null unless the owner chose to show it.
         checklist: { type: PublicChecklistType },
+        // Likes and comments on the collection itself.
+        ...engagementFields,
     }),
 });
 

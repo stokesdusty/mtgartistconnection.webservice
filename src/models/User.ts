@@ -13,6 +13,8 @@ export interface IUser {
         newArtistNotifications: boolean;
         // Artist digest covers every artist's changes, not just followed ones
         allArtistUpdates: boolean;
+        // Likes and comments on your public collection, in the daily email
+        collectionActivity: boolean;
     };
     followedArtists: string[];
     monitoredStates: string[];
@@ -77,7 +79,11 @@ const userSchema = new Schema<IUser>({
         allArtistUpdates: {
             type: Boolean,
             default: false,
-        }
+        },
+        collectionActivity: {
+            type: Boolean,
+            default: false,
+        },
     },
     followedArtists: {
         type: [String],

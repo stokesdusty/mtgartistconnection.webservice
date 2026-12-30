@@ -1,4 +1,4 @@
-import { buildUserDigests } from './dailyDigest';
+import { buildUserDigests } from './dailyUpdates';
 
 const changesByArtist = {
   'Rebecca Guay': [{ changeType: 'update', fieldsChanged: ['instagram'] }],

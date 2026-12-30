@@ -17,6 +17,7 @@ import {
 } from '../templates/groupOrderEmails';
 import { sendEmail } from './emailService';
 import { CellChange } from './groupOrders';
+import { unsubscribeUrl } from './unsubscribe';
 
 // Who gets which group order email. Guests have no account (so no email), and anyone can opt
 // out per order. Sends run in the background so an email problem never fails a change.
@@ -36,7 +37,7 @@ export const settleNotifications = async () => {
 
 const sendTo = async (userId: unknown, email: GroupOrderEmail) => {
     const user = userId ? await User.findById(userId).select('email').lean() : null;
-    if (user?.email) await sendEmail(user.email, email.subject, email.html);
+    if (user?.email) await sendEmail(user.email, email.subject, email.html, { unsubscribeUrl: email.unsubscribeUrl });
 };
 
 /** Participants who should hear about the order: active, with an account, not opted out. */
@@ -46,6 +47,12 @@ const recipients = (orderId: unknown, statuses = ['approved']) =>
 const loadOrder = (orderId: unknown) => SigningBatch.findOne({ _id: orderId, groupOrder: { $ne: null } }).lean();
 
 const base = (order: { _id: unknown; name: string }) => ({ orderId: String(order._id), orderName: order.name });
+/** For a participant's emails, with their link to turn off this order's emails. */
+const forParticipant = (order: { _id: unknown; name: string }, participantId: unknown) =>
+    ({ ...base(order), unsubscribeUrl: unsubscribeUrl('group_order', participantId) });
+/** For the organizer's join-request emails. */
+const forOrganizer = (order: { _id: unknown; name: string }) =>
+    ({ ...base(order), unsubscribeUrl: unsubscribeUrl('group_order_organizer', order._id) });
 
 const optedIn = (participant: { userId?: unknown; emailOptOut?: boolean } | null) => !!participant?.userId && !participant.emailOptOut;
 
@@ -53,7 +60,7 @@ const optedIn = (participant: { userId?: unknown; emailOptOut?: boolean } | null
 export async function notifyJoinRequest(orderId: unknown, participantId: unknown) {
     const [order, participant] = await Promise.all([loadOrder(orderId), GroupOrderParticipant.findById(participantId).lean()]);
     if (!order?.groupOrder || order.groupOrder.organizerEmailOptOut || !participant) return;
-    await sendTo(order.userId, joinRequestEmail({ ...base(order), requester: participant.discordName || participant.displayName }));
+    await sendTo(order.userId, joinRequestEmail({ ...forOrganizer(order), requester: participant.discordName || participant.displayName }));
 }
 
 export async function notifyApproved(participantId: unknown) {
@@ -61,7 +68,7 @@ export async function notifyApproved(participantId: unknown) {
     if (!optedIn(participant)) return;
     const order = await loadOrder(participant!.orderId);
     if (!order?.groupOrder) return;
-    await sendTo(participant!.userId, approvedEmail({ ...base(order), organizer: order.groupOrder.organizerDiscordName }));
+    await sendTo(participant!.userId, approvedEmail({ ...forParticipant(order, participant!._id), organizer: order.groupOrder.organizerDiscordName }));
 }
 
 /** Only participants with cards in a changed cell hear about it, and only about their cells. */
@@ -74,7 +81,7 @@ export async function notifyPriceChanges(orderId: unknown, changes: CellChange[]
             String(r.participantId) === String(participant._id) && r.artist === c.artist && r.signatureTypeId === c.signatureTypeId && r.status !== 'not-signed'));
         if (!theirs.length) continue;
         const lines: PriceChangeLine[] = theirs.map((c) => ({ artist: c.artist, signatureType: typeLabel(c.signatureTypeId), from: c.from, to: c.to }));
-        await sendTo(participant.userId, pricesChangedEmail({ ...base(order), changes: lines }));
+        await sendTo(participant.userId, pricesChangedEmail({ ...forParticipant(order, participant._id), changes: lines }));
     }
 }
 
@@ -83,7 +90,7 @@ export async function notifyItem(participantId: unknown, item: { label: string; 
     if (!optedIn(participant)) return;
     const order = await loadOrder(participant!.orderId);
     if (!order) return;
-    await sendTo(participant!.userId, itemEmail({ ...base(order), ...item, added }));
+    await sendTo(participant!.userId, itemEmail({ ...forParticipant(order, participant!._id), ...item, added }));
 }
 
 export async function notifyPackageReceived(participantId: unknown) {
@@ -94,7 +101,7 @@ export async function notifyPackageReceived(participantId: unknown) {
     const mismatches = order.rows
         .filter((r) => String(r.participantId) === String(participant!._id) && r.receivedQuantity != null && r.receivedQuantity !== r.quantity)
         .map((r) => ({ cardName: r.cardName, listed: r.quantity, received: r.receivedQuantity! }));
-    await sendTo(participant!.userId, packageReceivedEmail({ ...base(order), mismatches }));
+    await sendTo(participant!.userId, packageReceivedEmail({ ...forParticipant(order, participant!._id), mismatches }));
 }
 
 /** When cards head back: each participant's signed / not-signed results. */
@@ -105,7 +112,7 @@ export async function notifySigningResults(orderId: unknown) {
         const results = order.rows
             .filter((r) => String(r.participantId) === String(participant._id) && r.status !== 'collecting')
             .map((r) => ({ cardName: r.cardName, artist: r.artist, quantity: r.quantity, signed: r.status === 'signed', reason: r.notSignedReason }));
-        if (results.length) await sendTo(participant.userId, signingResultsEmail({ ...base(order), results }));
+        if (results.length) await sendTo(participant.userId, signingResultsEmail({ ...forParticipant(order, participant._id), results }));
     }
 }
 
@@ -114,7 +121,7 @@ export async function notifyReturnShipped(participantId: unknown) {
     if (!optedIn(participant) || !participant!.returnTracking) return;
     const order = await loadOrder(participant!.orderId);
     if (!order) return;
-    await sendTo(participant!.userId, returnShippedEmail({ ...base(order), tracking: participant!.returnTracking }));
+    await sendTo(participant!.userId, returnShippedEmail({ ...forParticipant(order, participant!._id), tracking: participant!.returnTracking }));
 }
 
 /** Everyone who was in or waiting to get in. */
@@ -122,7 +129,7 @@ export async function notifyCancelled(orderId: unknown) {
     const order = await loadOrder(orderId);
     if (!order) return;
     for (const participant of await recipients(orderId, ['requested', 'approved'])) {
-        await sendTo(participant.userId, cancelledEmail(base(order)));
+        await sendTo(participant.userId, cancelledEmail(forParticipant(order, participant._id)));
     }
 }
 
@@ -166,7 +173,7 @@ export async function sendCutoffReminders(now: Date = new Date()): Promise<numbe
         if (!claimed.modifiedCount) continue;
         covered += 1;
         for (const participant of await recipients(order._id)) {
-            await sendTo(participant.userId, cutoffReminderEmail({ ...base(order), cutoff: order.groupOrder!.cutoff! }));
+            await sendTo(participant.userId, cutoffReminderEmail({ ...forParticipant(order, participant._id), cutoff: order.groupOrder!.cutoff! }));
         }
     }
     return covered;

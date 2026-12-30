@@ -5,7 +5,12 @@ import { publicSiteUrl } from './siteUrl';
 // names, Discord names, reasons) is escaped. Links follow FRONTEND_URL so local runs link
 // to the local site.
 
-export interface GroupOrderEmail { subject: string; html: string }
+export interface GroupOrderEmail {
+    subject: string;
+    html: string;
+    /** Adds the List-Unsubscribe headers when sent. */
+    unsubscribeUrl?: string;
+}
 
 export const escapeHtml = (value: string) =>
     value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -17,9 +22,11 @@ export const participantLink = (orderId: string) => `${siteUrl()}/tracker/shared
 const money = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 const priceText = (price: number | null) => (price === null ? 'TBD' : money(price));
 
-const footer = (orderName: string, link: string) => `
+const footer = (orderName: string, link: string, unsubscribeUrl?: string) => `
   <p style="margin: 0 0 10px;">You're getting this because you're part of the group order “${escapeHtml(orderName)}”.
-  You can turn these emails off on the <a href="${link}" style="color: ${palette.muted}; text-decoration: underline;">order page</a>.</p>
+  ${unsubscribeUrl
+    ? `<a href="${unsubscribeUrl}" style="color: ${palette.muted}; text-decoration: underline;">Unsubscribe from emails about this order</a>, or turn them off on the <a href="${link}" style="color: ${palette.muted}; text-decoration: underline;">order page</a>.`
+    : `You can turn these emails off on the <a href="${link}" style="color: ${palette.muted}; text-decoration: underline;">order page</a>.`}</p>
   <p style="margin: 0;">MTG Artist Connection keeps the record for group orders but isn't a party to them.</p>
 `;
 
@@ -27,12 +34,18 @@ const paragraph = (html: string) => `<p style="margin: 18px 0 0; font-size: 15px
 const list = (items: string[]) => `<ul style="margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.5; color: ${palette.fg};">${items.map(listItem).join('')}</ul>`;
 const cta = (href: string, label: string) => `<div style="margin-top: 26px;">${button(href, label)}</div>`;
 
-interface Base { orderId: string; orderName: string }
+interface Base {
+    orderId: string;
+    orderName: string;
+    /** The recipient's own link to turn off these emails without signing in. */
+    unsubscribeUrl?: string;
+}
 
 /** To the organizer: someone asked to join. */
-export function joinRequestEmail({ orderId, orderName, requester }: Base & { requester: string }): GroupOrderEmail {
+export function joinRequestEmail({ orderId, orderName, unsubscribeUrl, requester }: Base & { requester: string }): GroupOrderEmail {
     const name = escapeHtml(requester);
     return {
+        unsubscribeUrl,
         subject: `${requester} asked to join ${orderName}`,
         html: renderEmail({
             title: 'New join request',
@@ -41,14 +54,15 @@ export function joinRequestEmail({ orderId, orderName, requester }: Base & { req
             heading: `${name} wants in.`,
             intro: `${name} asked to join <strong>${escapeHtml(orderName)}</strong>. Check the name against your Discord group before approving.`,
             body: cta(organizerLink(orderId), 'Review the request'),
-            footer: footer(orderName, organizerLink(orderId)),
+            footer: footer(orderName, organizerLink(orderId), unsubscribeUrl),
         }),
     };
 }
 
 /** To a participant: the organizer approved them. */
-export function approvedEmail({ orderId, orderName, organizer }: Base & { organizer: string }): GroupOrderEmail {
+export function approvedEmail({ orderId, orderName, unsubscribeUrl, organizer }: Base & { organizer: string }): GroupOrderEmail {
     return {
+        unsubscribeUrl,
         subject: `You're in: ${orderName}`,
         html: renderEmail({
             title: "You're in",
@@ -58,7 +72,7 @@ export function approvedEmail({ orderId, orderName, organizer }: Base & { organi
             intro: `${organizer ? `${escapeHtml(organizer)} approved you for` : "You're approved for"} <strong>${escapeHtml(orderName)}</strong>.
                 Add your cards, and you'll find the shipping and payment instructions on the order page.`,
             body: cta(participantLink(orderId), 'Go to your order'),
-            footer: footer(orderName, participantLink(orderId)),
+            footer: footer(orderName, participantLink(orderId), unsubscribeUrl),
         }),
     };
 }
@@ -66,8 +80,9 @@ export function approvedEmail({ orderId, orderName, organizer }: Base & { organi
 export interface PriceChangeLine { artist: string; signatureType: string; from: number | null; to: number | null }
 
 /** To participants with cards in the changed cells: prices were filled in or changed. */
-export function pricesChangedEmail({ orderId, orderName, changes }: Base & { changes: PriceChangeLine[] }): GroupOrderEmail {
+export function pricesChangedEmail({ orderId, orderName, unsubscribeUrl, changes }: Base & { changes: PriceChangeLine[] }): GroupOrderEmail {
     return {
+        unsubscribeUrl,
         subject: `Prices updated in ${orderName}`,
         html: renderEmail({
             title: 'Prices updated',
@@ -78,15 +93,16 @@ export function pricesChangedEmail({ orderId, orderName, changes }: Base & { cha
             body: `${sectionLabel('What changed')}${panel(list(changes.map((c) =>
                 `${escapeHtml(c.artist)} · ${escapeHtml(c.signatureType)}: ${priceText(c.from)} &rarr; <strong>${priceText(c.to)}</strong>`)))}
                 ${cta(participantLink(orderId), 'See your balance')}`,
-            footer: footer(orderName, participantLink(orderId)),
+            footer: footer(orderName, participantLink(orderId), unsubscribeUrl),
         }),
     };
 }
 
 /** To a participant: the organizer added an item for them, or priced one. */
-export function itemEmail({ orderId, orderName, label, quantity, price, added }: Base & { label: string; quantity: number; price: number | null; added: boolean }): GroupOrderEmail {
+export function itemEmail({ orderId, orderName, unsubscribeUrl, label, quantity, price, added }: Base & { label: string; quantity: number; price: number | null; added: boolean }): GroupOrderEmail {
     const item = `${escapeHtml(label)}${quantity > 1 ? ` &times;${quantity}` : ''}`;
     return {
+        unsubscribeUrl,
         subject: added ? `${label} added to your order` : `${label} is priced`,
         html: renderEmail({
             title: added ? 'Item added' : 'Item priced',
@@ -95,15 +111,16 @@ export function itemEmail({ orderId, orderName, label, quantity, price, added }:
             heading: added ? 'Something extra for you.' : 'An item has its price.',
             intro: `${item} in <strong>${escapeHtml(orderName)}</strong>: ${price === null ? 'price still pending' : `<strong>${money(price)}</strong> each`}.`,
             body: cta(participantLink(orderId), 'See your order'),
-            footer: footer(orderName, participantLink(orderId)),
+            footer: footer(orderName, participantLink(orderId), unsubscribeUrl),
         }),
     };
 }
 
 /** To approved participants: the cutoff is close. */
-export function cutoffReminderEmail({ orderId, orderName, cutoff }: Base & { cutoff: Date }): GroupOrderEmail {
+export function cutoffReminderEmail({ orderId, orderName, unsubscribeUrl, cutoff }: Base & { cutoff: Date }): GroupOrderEmail {
     const when = cutoff.toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles', timeZoneName: 'short' });
     return {
+        unsubscribeUrl,
         subject: `${orderName} closes soon`,
         html: renderEmail({
             title: 'Cutoff coming up',
@@ -112,7 +129,7 @@ export function cutoffReminderEmail({ orderId, orderName, cutoff }: Base & { cut
             heading: 'Two days left.',
             intro: `<strong>${escapeHtml(orderName)}</strong> stops taking card changes ${when}. Make sure your cards are in and you've marked them ready to ship.`,
             body: cta(participantLink(orderId), 'Check your cards'),
-            footer: footer(orderName, participantLink(orderId)),
+            footer: footer(orderName, participantLink(orderId), unsubscribeUrl),
         }),
     };
 }
@@ -120,13 +137,14 @@ export function cutoffReminderEmail({ orderId, orderName, cutoff }: Base & { cut
 export interface MismatchLine { cardName: string; listed: number; received: number }
 
 /** To a participant: the organizer has their package. */
-export function packageReceivedEmail({ orderId, orderName, mismatches }: Base & { mismatches: MismatchLine[] }): GroupOrderEmail {
+export function packageReceivedEmail({ orderId, orderName, unsubscribeUrl, mismatches }: Base & { mismatches: MismatchLine[] }): GroupOrderEmail {
     const mismatchBody = mismatches.length
         ? `${sectionLabel('Counted differently')}${panel(list(mismatches.map((m) =>
             `${escapeHtml(m.cardName || 'Unnamed card')}: you listed ${m.listed}, the organizer counted <strong>${m.received}</strong>`)), 'warn')}
            ${paragraph('If that looks wrong, message the organizer.')}`
         : paragraph('Everything matched your list.');
     return {
+        unsubscribeUrl,
         subject: mismatches.length ? `Your package arrived (check the counts): ${orderName}` : `Your package arrived: ${orderName}`,
         html: renderEmail({
             title: 'Package received',
@@ -135,7 +153,7 @@ export function packageReceivedEmail({ orderId, orderName, mismatches }: Base & 
             heading: 'Your cards arrived.',
             intro: `The organizer of <strong>${escapeHtml(orderName)}</strong> checked in your package.`,
             body: `${mismatchBody}${cta(participantLink(orderId), 'See your order')}`,
-            footer: footer(orderName, participantLink(orderId)),
+            footer: footer(orderName, participantLink(orderId), unsubscribeUrl),
         }),
     };
 }
@@ -143,12 +161,13 @@ export function packageReceivedEmail({ orderId, orderName, mismatches }: Base & 
 export interface SigningResult { cardName: string; artist: string; quantity: number; signed: boolean; reason: string }
 
 /** To a participant when cards head back: what got signed, and what didn't (and why). */
-export function signingResultsEmail({ orderId, orderName, results }: Base & { results: SigningResult[] }): GroupOrderEmail {
+export function signingResultsEmail({ orderId, orderName, unsubscribeUrl, results }: Base & { results: SigningResult[] }): GroupOrderEmail {
     const signed = results.filter((r) => r.signed);
     const notSigned = results.filter((r) => !r.signed);
     const count = (rows: SigningResult[]) => rows.reduce((sum, r) => sum + r.quantity, 0);
     const line = (r: SigningResult) => `${escapeHtml(r.cardName || 'Unnamed card')}${r.quantity > 1 ? ` &times;${r.quantity}` : ''} · ${escapeHtml(r.artist)}`;
     return {
+        unsubscribeUrl,
         subject: `Signing results: ${orderName}`,
         html: renderEmail({
             title: 'Signing results',
@@ -160,14 +179,15 @@ export function signingResultsEmail({ orderId, orderName, results }: Base & { re
                 ${notSigned.length ? `${sectionLabel(`Not signed · ${count(notSigned)}`)}${panel(list(notSigned.map((r) => `${line(r)}: ${escapeHtml(r.reason)}`)), 'warn')}
                     ${paragraph("Cards that weren't signed come off your bill.")}` : ''}
                 ${cta(participantLink(orderId), 'See your order')}`,
-            footer: footer(orderName, participantLink(orderId)),
+            footer: footer(orderName, participantLink(orderId), unsubscribeUrl),
         }),
     };
 }
 
 /** To a participant: their cards shipped back. */
-export function returnShippedEmail({ orderId, orderName, tracking }: Base & { tracking: string }): GroupOrderEmail {
+export function returnShippedEmail({ orderId, orderName, unsubscribeUrl, tracking }: Base & { tracking: string }): GroupOrderEmail {
     return {
+        unsubscribeUrl,
         subject: `Your cards are on the way back: ${orderName}`,
         html: renderEmail({
             title: 'Cards shipped back',
@@ -176,7 +196,7 @@ export function returnShippedEmail({ orderId, orderName, tracking }: Base & { tr
             heading: 'Your cards are on the way.',
             intro: `The organizer of <strong>${escapeHtml(orderName)}</strong> shipped your cards back.`,
             body: `${panel(`<strong>Tracking:</strong> ${escapeHtml(tracking)}`, 'info')}${cta(participantLink(orderId), 'See your order')}`,
-            footer: footer(orderName, participantLink(orderId)),
+            footer: footer(orderName, participantLink(orderId), unsubscribeUrl),
         }),
     };
 }
@@ -200,8 +220,9 @@ export function groupOrderReportEmail({ orderName, organizer, reporter, reason }
 }
 
 /** To everyone in the order: the organizer cancelled it. */
-export function cancelledEmail({ orderId, orderName }: Base): GroupOrderEmail {
+export function cancelledEmail({ orderId, orderName, unsubscribeUrl }: Base): GroupOrderEmail {
     return {
+        unsubscribeUrl,
         subject: `${orderName} was cancelled`,
         html: renderEmail({
             title: 'Order cancelled',
@@ -210,7 +231,7 @@ export function cancelledEmail({ orderId, orderName }: Base): GroupOrderEmail {
             heading: 'This order was cancelled.',
             intro: `The organizer cancelled <strong>${escapeHtml(orderName)}</strong>. If you already sent cards or money, work out the return with them directly.`,
             body: cta(participantLink(orderId), 'See the order'),
-            footer: footer(orderName, participantLink(orderId)),
+            footer: footer(orderName, participantLink(orderId), unsubscribeUrl),
         }),
     };
 }

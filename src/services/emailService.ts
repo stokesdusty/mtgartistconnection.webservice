@@ -25,7 +25,11 @@ const transporter = nodemailer.createTransport({
 });
 
 // Generic send email function
-export const sendEmail = async (to: string, subject: string, html: string) => {
+/**
+ * Sends one email. With unsubscribeUrl, it also gets the List-Unsubscribe headers that let
+ * mail apps offer one-click unsubscribing (RFC 8058); the URL must accept that POST.
+ */
+export const sendEmail = async (to: string, subject: string, html: string, { unsubscribeUrl }: { unsubscribeUrl?: string } = {}) => {
   // Local testing (npm run dev:local) logs emails instead of sending them.
   if (process.env.DISABLE_EMAIL === "true") {
     console.log(`[email not sent: DISABLE_EMAIL] to ${maskEmail(to)}: ${subject}`);
@@ -36,6 +40,12 @@ export const sendEmail = async (to: string, subject: string, html: string) => {
     to,
     subject,
     html,
+    ...(unsubscribeUrl && {
+      headers: {
+        'List-Unsubscribe': `<${unsubscribeUrl}>`,
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      },
+    }),
   });
   if (to.trim().toLowerCase() !== SITE_INBOX) {
     await recordActivity("email_sent");

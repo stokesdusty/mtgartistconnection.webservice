@@ -27,6 +27,17 @@ describe('group order emails', () => {
         expect(approvedEmail({ ...base, organizer: '' }).html).toContain('http://localhost:3001/tracker/shared/o1');
     });
 
+    it('offers an unsubscribe link when given one, and hands it back for the headers', () => {
+        const unsubscribeUrl = 'https://api.test/unsubscribe?t=abc';
+        const email = approvedEmail({ orderId: 'o1', orderName: 'IX run', organizer: 'runner', unsubscribeUrl });
+        expect(email.unsubscribeUrl).toBe(unsubscribeUrl);
+        expect(email.html).toContain(`href="${unsubscribeUrl}"`);
+        expect(email.html).toContain('Unsubscribe from emails about this order');
+        const without = approvedEmail({ orderId: 'o1', orderName: 'IX run', organizer: 'runner' });
+        expect(without.unsubscribeUrl).toBeUndefined();
+        expect(without.html).not.toContain('Unsubscribe');
+    });
+
     it('escapes anything people typed', () => {
         const email = joinRequestEmail({ orderId: 'o1', orderName: '<script>run</script>', requester: '<b>alice</b>' });
         expect(email.html).not.toMatch(/<script>|<b>alice/);

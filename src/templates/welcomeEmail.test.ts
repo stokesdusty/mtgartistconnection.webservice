@@ -32,3 +32,11 @@ describe('generateWelcomeEmail', () => {
     expect(generateWelcomeEmail()).toContain('Monitor states');
   });
 });
+
+it('describes every kind of email we send', () => {
+    const html = generateWelcomeEmail();
+    expect(html).toContain('artist, new artist and local event updates, and likes and comments on your collection');
+    expect(html).toContain('together in one daily email');
+    expect(html).toContain('If you join or run a group order, we also email you about it');
+    expect(html).not.toContain('site updates');
+});
