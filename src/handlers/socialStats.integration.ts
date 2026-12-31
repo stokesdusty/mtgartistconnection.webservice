@@ -3,6 +3,9 @@ import os from 'os';
 import path from 'path';
 import sharp from 'sharp';
 import ActivityEvent from '../models/ActivityEvent';
+import CollectionComment from '../models/CollectionComment';
+import CollectionLike from '../models/CollectionLike';
+import Notification from '../models/Notification';
 import CollectionPhoto from '../models/CollectionPhoto';
 import CollectionReport from '../models/CollectionReport';
 import PageView from '../models/PageView';
@@ -59,10 +62,11 @@ beforeEach(async () => {
     await Promise.all([
         ActivityEvent.deleteMany({}), CollectionPhoto.deleteMany({}), CollectionReport.deleteMany({}),
         PageView.deleteMany({}), PhotoUpload.deleteMany({}), SigningEvent.deleteMany({}),
+        CollectionLike.deleteMany({}), CollectionComment.deleteMany({}), Notification.deleteMany({}),
     ]);
     await User.updateMany({}, {
         $unset: { username: 1, usernameChangedAt: 1 },
-        $set: { collectionPublic: false, attendingEvents: [], sharedEvents: [] },
+        $set: { collectionPublic: false, attendingEvents: [], sharedEvents: [], photoFolders: [] },
     });
 });
 
@@ -146,4 +150,86 @@ it('counts reports, page loads of public collections, and what is public right n
         total_public_photos: 1, total_photos_waiting: 1, total_open_reports: 2, total_public_collections: 1,
     });
     expect((await stats('all')).public_collection_view).toBe(3);
+});
+
+it('counts likes, comments, removed comments, folders, reordering and notifications read', async () => {
+    await setUsername(alice, 'quiet_owl');
+    await setProfile(alice, true);
+    const photo = await addPhoto(alice, 'signed', true);
+    await review(photo.id, photo.version, 'approved');
+
+    await setUsername(bob, 'bright_fox');
+    const like = (p: string | null, liked = true) => run(
+        `mutation($p: ID, $l: Boolean!) { likeCollection(username: "quiet_owl", photoId: $p, liked: $l) { likeCount } }`, { p, l: liked }, bob);
+    await like(null);
+    await like(null); // already liked: not counted again
+    await like(photo.id);
+    await like(photo.id, false);
+    expect(await events('collection_liked')).toEqual(['page', 'photo']);
+
+    const comment = async (userId: string, p: string | null) => (await run(
+        `mutation($p: ID) { addCollectionComment(username: "quiet_owl", photoId: $p, body: "Lovely") { id } }`, { p }, userId)).addCollectionComment.id;
+    const remove = (id: string, userId: string, role?: string) =>
+        run(`mutation($id: ID!) { deleteCollectionComment(id: $id) { success } }`, { id }, userId, role as any);
+    const c1 = await comment(bob, null);
+    const c2 = await comment(bob, photo.id);
+    const c3 = await comment(bob, photo.id);
+    await remove(c1, bob);
+    await remove(c2, alice);
+    await remove(c3, admin, 'admin');
+    expect(await events('collection_commented')).toEqual(['page', 'photo', 'photo']);
+    expect(await events('comment_removed')).toEqual(['admin', 'author', 'owner']);
+
+    await run(`mutation { createPhotoFolder(name: "Signed") { id } }`, {}, alice);
+    await run(`mutation($ids: [ID!]!) { reorderCollectionPhotos(ids: $ids) { success } }`, { ids: [photo.id] }, alice);
+
+    // Marking read counts only when something was unread.
+    const READ = `mutation { markNotificationsRead }`;
+    await run(READ, {}, alice);
+    await run(READ, {}, alice);
+    await run(READ, {}, bob);
+    expect(await events('notifications_read')).toEqual([null]);
+
+    expect(await stats()).toMatchObject({
+        like_page: 1, like_photo: 1, comment_page: 1, comment_photo: 2,
+        comment_removed_author: 1, comment_removed_owner: 1, comment_removed_admin: 1,
+        photo_folder_created: 1, photos_reordered: 1, notifications_read: 1,
+        total_likes: 1, total_comments: 0,
+    });
+});
+
+it('counts loads of the collections directory', async () => {
+    await PageView.create([{ path: '/collections' }, { path: '/collections' }, { path: '/collections', bot: true }]);
+    expect((await stats()).collections_directory_view).toBe(2);
+});
+
+describe('emailStats', () => {
+    const EMAIL = `query($r: String) { emailStats(range: $r) { key count } }`;
+    const email = async (range = 'all') => {
+        const rows: { key: string; count: number }[] = (await run(EMAIL, { r: range }, admin, 'admin')).emailStats;
+        return Object.fromEntries(rows.map((r) => [r.key, r.count]));
+    };
+
+    it('is for admins only', async () => {
+        await expect(run(EMAIL, {}, alice)).rejects.toThrow();
+    });
+
+    it('adds up daily emails, their sections, unsubscribes and who has each setting on', async () => {
+        await ActivityEvent.create([
+            { type: 'daily_email_sent' }, { type: 'daily_email_sent' },
+            { type: 'daily_email_section', detail: 'activity' }, { type: 'daily_email_section', detail: 'events' },
+            { type: 'daily_email_section', detail: 'events' },
+            { type: 'unsubscribed', detail: 'all_updates' },
+            { type: 'daily_email_sent', timestamp: new Date('2020-01-01') },
+        ]);
+        await User.updateMany({}, { $set: { 'emailPreferences.collectionActivity': false, 'emailPreferences.localSigningEvents': false } });
+        await User.updateOne({ _id: alice }, { $set: { 'emailPreferences.collectionActivity': true, 'emailPreferences.localSigningEvents': true } });
+        await User.updateOne({ _id: bob }, { $set: { 'emailPreferences.localSigningEvents': true } });
+
+        expect(await email('7d')).toMatchObject({
+            daily_email_sent: 2, 'section:activity': 1, 'section:events': 2, 'unsubscribed:all_updates': 1,
+            'subscribers:collectionActivity': 1, 'subscribers:localSigningEvents': 2,
+        });
+        expect((await email('all')).daily_email_sent).toBe(3);
+    });
 });

@@ -6,6 +6,7 @@ import { requireAuth } from "../middleware/auth";
 import { MutationResponseType } from "../schema/schema";
 import { MAX_PHOTOS_PER_USER } from "../services/collectionPhotos";
 import { cleanFolderName, MAX_PHOTO_FOLDERS, sameFolderName } from "../services/photoFolders";
+import { recordActivity } from "../services/activityLog";
 
 // Organizing your own collection photos: folders, and the order photos are shown in, on
 // Your collection and on the public page. None of this changes a photo's details, so
@@ -74,6 +75,7 @@ export const photoFolderMutations: GraphQLFieldConfigMap<any, any> = {
                 { $push: { photoFolders: folder } },
             );
             if (!result.modifiedCount) throw new Error(full);
+            await recordActivity('photo_folder_created');
             return folder;
         },
     },
@@ -155,6 +157,7 @@ export const photoFolderMutations: GraphQLFieldConfigMap<any, any> = {
                 })),
                 { ordered: false },
             );
+            await recordActivity('photos_reordered');
             return { success: true, message: null };
         },
     },

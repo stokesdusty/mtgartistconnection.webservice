@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { applyUnsubscribe, readUnsubscribeToken, UNSUBSCRIBE_KINDS } from '../services/unsubscribe';
 import { unsubscribePage } from '../templates/unsubscribePage';
+import { recordActivity } from '../services/activityLog';
 import { publicSiteUrl } from '../templates/siteUrl';
 
 // /unsubscribe?t=<token>, from the link in an email's footer and its List-Unsubscribe header.
@@ -49,7 +50,8 @@ router.post('/', limiter, async (req: Request, res: Response) => {
         return send(res, 400, { ...INVALID, settingsUrl: settingsUrl() });
     }
     try {
-        await applyUnsubscribe(target);
+        // Counted once: a second click (or a mail app retrying) changes nothing.
+        if (await applyUnsubscribe(target)) await recordActivity('unsubscribed', target.kind);
     } catch (err) {
         console.error('Unsubscribe failed:', err);
         if (oneClick) return res.status(500).type('text/plain').send('Something went wrong. Please try again.');

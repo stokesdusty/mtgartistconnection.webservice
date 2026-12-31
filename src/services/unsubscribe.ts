@@ -64,7 +64,7 @@ export function readUnsubscribeToken(token: unknown): { kind: UnsubscribeKind; i
     return { kind, id };
 }
 
-/** Turns the emails off. Doing it twice is fine. Returns false if what it names is gone. */
+/** Turns the emails off. Doing it twice is fine. True only if it changed something (for counting). */
 export async function applyUnsubscribe({ kind, id }: { kind: UnsubscribeKind; id: string }): Promise<boolean> {
     switch (kind) {
         case "all_updates":
@@ -74,18 +74,18 @@ export async function applyUnsubscribe({ kind, id }: { kind: UnsubscribeKind; id
                 "emailPreferences.localSigningEvents": false,
                 "emailPreferences.newArtistNotifications": false,
                 "emailPreferences.collectionActivity": false,
-            } })).matchedCount > 0;
+            } })).modifiedCount > 0;
         case "collection_activity":
-            return (await User.updateOne({ _id: id }, { $set: { "emailPreferences.collectionActivity": false } })).matchedCount > 0;
+            return (await User.updateOne({ _id: id }, { $set: { "emailPreferences.collectionActivity": false } })).modifiedCount > 0;
         case "artist_updates":
-            return (await User.updateOne({ _id: id }, { $set: { "emailPreferences.artistUpdates": false, "emailPreferences.allArtistUpdates": false } })).matchedCount > 0;
+            return (await User.updateOne({ _id: id }, { $set: { "emailPreferences.artistUpdates": false, "emailPreferences.allArtistUpdates": false } })).modifiedCount > 0;
         case "local_events":
-            return (await User.updateOne({ _id: id }, { $set: { "emailPreferences.localSigningEvents": false } })).matchedCount > 0;
+            return (await User.updateOne({ _id: id }, { $set: { "emailPreferences.localSigningEvents": false } })).modifiedCount > 0;
         case "new_artists":
-            return (await User.updateOne({ _id: id }, { $set: { "emailPreferences.newArtistNotifications": false } })).matchedCount > 0;
+            return (await User.updateOne({ _id: id }, { $set: { "emailPreferences.newArtistNotifications": false } })).modifiedCount > 0;
         case "group_order":
-            return (await GroupOrderParticipant.updateOne({ _id: id }, { $set: { emailOptOut: true } })).matchedCount > 0;
+            return (await GroupOrderParticipant.updateOne({ _id: id }, { $set: { emailOptOut: true } })).modifiedCount > 0;
         case "group_order_organizer":
-            return (await SigningBatch.updateOne({ _id: id, groupOrder: { $ne: null } }, { $set: { "groupOrder.organizerEmailOptOut": true } })).matchedCount > 0;
+            return (await SigningBatch.updateOne({ _id: id, groupOrder: { $ne: null } }, { $set: { "groupOrder.organizerEmailOptOut": true } })).modifiedCount > 0;
     }
 }

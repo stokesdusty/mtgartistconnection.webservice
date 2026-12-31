@@ -20,6 +20,8 @@ import PriceClick from "../models/PriceClick";
 import PageView from "../models/PageView";
 import CollectionPhoto from "../models/CollectionPhoto";
 import CollectionReport from "../models/CollectionReport";
+import CollectionLike from "../models/CollectionLike";
+import CollectionComment from "../models/CollectionComment";
 import { PUBLIC_PHOTO_FILTER } from "../services/publicCollections";
 import { monthlyVisitorHash } from "../services/visitorHash";
 import { isBotUserAgent } from "../services/botDetection";
@@ -963,17 +965,20 @@ const RootQuery = new GraphQLObjectType({
                 requireAdmin(context.isAuthenticated, context.userRole);
                 const since = rangeToDate(range);
                 const timeMatch = since ? { timestamp: { $gte: since } } : {};
-                const [rows, collectionViews, usernames, publicCollections, publicPhotos, waiting, openReports] = await Promise.all([
+                const [rows, collectionViews, directoryViews, usernames, publicCollections, publicPhotos, waiting, openReports, likes, comments] = await Promise.all([
                     ActivityEvent.aggregate([
                         { $match: { ...timeMatch, type: { $in: SOCIAL_ACTIVITY_TYPES } } },
                         { $group: { _id: { type: '$type', detail: '$detail' }, count: { $sum: 1 } } },
                     ]),
                     PageView.countDocuments({ ...timeMatch, ...HUMAN_VIEWS, path: PUBLIC_COLLECTION_PATH }),
+                    PageView.countDocuments({ ...timeMatch, ...HUMAN_VIEWS, path: '/collections' }),
                     User.countDocuments({ username: { $type: 'string' } }),
                     User.countDocuments({ collectionPublic: true, username: { $type: 'string' } }),
                     CollectionPhoto.countDocuments(PUBLIC_PHOTO_FILTER),
                     CollectionPhoto.countDocuments({ status: 'pending' }),
                     CollectionReport.countDocuments({ open: true }),
+                    CollectionLike.estimatedDocumentCount(),
+                    CollectionComment.estimatedDocumentCount(),
                 ]);
                 const count = (type: string, detail?: string) => rows
                     .filter((r: any) => r._id.type === type && (detail === undefined || r._id.detail === detail))
@@ -989,11 +994,50 @@ const RootQuery = new GraphQLObjectType({
                     { key: 'collection_made_private', count: count('collection_visibility', 'private') },
                     { key: 'collection_reported', count: count('collection_reported') },
                     { key: 'public_collection_view', count: collectionViews },
+                    { key: 'collections_directory_view', count: directoryViews },
+                    { key: 'like_page', count: count('collection_liked', 'page') },
+                    { key: 'like_photo', count: count('collection_liked', 'photo') },
+                    { key: 'comment_page', count: count('collection_commented', 'page') },
+                    { key: 'comment_photo', count: count('collection_commented', 'photo') },
+                    { key: 'comment_removed_author', count: count('comment_removed', 'author') },
+                    { key: 'comment_removed_owner', count: count('comment_removed', 'owner') },
+                    { key: 'comment_removed_admin', count: count('comment_removed', 'admin') },
+                    { key: 'photo_folder_created', count: count('photo_folder_created') },
+                    { key: 'photos_reordered', count: count('photos_reordered') },
+                    { key: 'notifications_read', count: count('notifications_read') },
                     { key: 'total_usernames', count: usernames },
                     { key: 'total_public_collections', count: publicCollections },
                     { key: 'total_public_photos', count: publicPhotos },
                     { key: 'total_photos_waiting', count: waiting },
                     { key: 'total_open_reports', count: openReports },
+                    { key: 'total_likes', count: likes },
+                    { key: 'total_comments', count: comments },
+                ];
+            },
+        },
+        // Email on the admin analytics page: daily emails and their sections in the range,
+        // unsubscribes by what they turned off, and how many people have each setting on now.
+        // Keys are "daily_email_sent", "section:<name>", "unsubscribed:<kind>", "subscribers:<preference>".
+        emailStats: {
+            type: GraphQLNonNull(GraphQLList(GraphQLNonNull(ClickStatType))),
+            args: { range: { type: GraphQLString } },
+            async resolve(_parent, { range }, context) {
+                requireAdmin(context.isAuthenticated, context.userRole);
+                const since = rangeToDate(range);
+                const timeMatch = since ? { timestamp: { $gte: since } } : {};
+                const PREFERENCES = ['collectionActivity', 'artistUpdates', 'allArtistUpdates', 'localSigningEvents', 'newArtistNotifications'];
+                const [rows, subscribers] = await Promise.all([
+                    ActivityEvent.aggregate([
+                        { $match: { ...timeMatch, type: { $in: ['daily_email_sent', 'daily_email_section', 'unsubscribed'] } } },
+                        { $group: { _id: { type: '$type', detail: '$detail' }, count: { $sum: 1 } } },
+                    ]),
+                    Promise.all(PREFERENCES.map((p) => User.countDocuments({ [`emailPreferences.${p}`]: true }))),
+                ]);
+                const byKey = (r: any) => r._id.type === 'daily_email_sent' ? 'daily_email_sent'
+                    : `${r._id.type === 'daily_email_section' ? 'section' : 'unsubscribed'}:${r._id.detail ?? 'other'}`;
+                return [
+                    ...rows.map((r: any) => ({ key: byKey(r), count: r.count })),
+                    ...PREFERENCES.map((p, i) => ({ key: `subscribers:${p}`, count: subscribers[i] })),
                 ];
             },
         },

@@ -4,6 +4,7 @@ import Notification from "../models/Notification";
 import User from "../models/User";
 import { requireAuth } from "../middleware/auth";
 import { isoDate } from "../schema/schema";
+import { recordActivity } from "../services/activityLog";
 import { describeNotifications, markRead, NOTIFICATIONS_PAGE_SIZE, StoredNotification, unreadCount } from "../services/notifications";
 
 // Your notifications: likes and comments on your public collection and its photos. Only ever
@@ -84,7 +85,7 @@ export const notificationMutations: GraphQLFieldConfigMap<any, any> = {
         args: { ids: { type: GraphQLList(GraphQLNonNull(GraphQLID)) } },
         async resolve(_parent, { ids }: { ids?: string[] | null }, context) {
             requireAuth(context.isAuthenticated);
-            await markRead(String(context.userId), ids ?? null);
+            if (await markRead(String(context.userId), ids ?? null)) await recordActivity('notifications_read');
             return unreadCount(String(context.userId));
         },
     },

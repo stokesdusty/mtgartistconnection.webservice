@@ -13,6 +13,7 @@ import {
 import { isDuplicateKey } from "./groupOrderAccess";
 import { notifyComment, notifyLike, unnotifyComment, unnotifyLike } from "../services/notifications";
 import { PublicPhotoType } from "../schema/publicCollectionSchema";
+import { recordActivity } from "../services/activityLog";
 import { publicOwner } from "./collections";
 
 // Likes and comments on public collections and the photos in them. Like everything public,
@@ -140,7 +141,10 @@ export const collectionSocialMutations: GraphQLFieldConfigMap<any, any> = {
                 try {
                     const result = await CollectionLike.updateOne(key, { $setOnInsert: key }, { upsert: true });
                     // Only a new like is news.
-                    if (result.upsertedCount) await notifyLike(t.owner._id, key.userId, t.photoId);
+                    if (result.upsertedCount) {
+                        await notifyLike(t.owner._id, key.userId, t.photoId);
+                        await recordActivity('collection_liked', t.photoId ? 'photo' : 'page');
+                    }
                 } catch (err) {
                     if (!isDuplicateKey(err)) throw err;
                 }
@@ -168,6 +172,7 @@ export const collectionSocialMutations: GraphQLFieldConfigMap<any, any> = {
 
             const comment = await CollectionComment.create({ authorId: author._id, ownerId: t.owner._id, photoId: t.photoId, body });
             await notifyComment(t.owner._id, author._id, t.photoId, comment._id);
+            await recordActivity('collection_commented', t.photoId ? 'photo' : 'page');
             const [shown] = await present([comment.toObject() as Comment], viewerOf(context));
             return shown;
         },
@@ -184,6 +189,8 @@ export const collectionSocialMutations: GraphQLFieldConfigMap<any, any> = {
             if (!canDeleteComment(comment, viewerOf(context))) return { success: false, message: "You can't remove that comment." };
             await CollectionComment.deleteOne({ _id: comment._id });
             await unnotifyComment(comment._id);
+            const by = String(comment.authorId) === String(context.userId) ? 'author' : String(comment.ownerId) === String(context.userId) ? 'owner' : 'admin';
+            await recordActivity('comment_removed', by);
             return { success: true, message: null };
         },
     },

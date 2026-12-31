@@ -14,6 +14,17 @@ export const ACTIVITY_TYPES = [
     'photo_reviewed',        // detail = approved | declined | taken_down
     'collection_visibility', // the public collection page turned on or off; detail = public | private
     'collection_reported',   // detail = photo | page
+    'collection_liked',      // a new like (not liking again); detail = page | photo
+    'collection_commented',  // detail = page | photo
+    'comment_removed',       // detail = who removed it: author | owner | admin
+    'photo_folder_created',
+    'photos_reordered',      // a drag in Your photos saved a new order
+    'notifications_read',    // the notifications page marked some read
+    // Email. A daily updates email sent, and one per section in it
+    // (detail = activity | artists | events | new_artists).
+    'daily_email_sent',
+    'daily_email_section',
+    'unsubscribed',          // an unsubscribe link turned something off; detail = what (UNSUBSCRIBE_KINDS)
 ] as const;
 
 export type ActivityType = typeof ACTIVITY_TYPES[number];
@@ -21,6 +32,7 @@ export type ActivityType = typeof ACTIVITY_TYPES[number];
 /** The social feature types, shown together on the admin analytics page (socialStats). */
 export const SOCIAL_ACTIVITY_TYPES: readonly ActivityType[] = [
     'username_chosen', 'attendee_name_shared', 'photo_uploaded', 'photo_reviewed', 'collection_visibility', 'collection_reported',
+    'collection_liked', 'collection_commented', 'comment_removed', 'photo_folder_created', 'photos_reordered', 'notifications_read',
 ];
 
 /** Activity types the public `logActivity` mutation may record. Everything else is logged server-side. */

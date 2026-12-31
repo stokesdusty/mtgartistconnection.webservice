@@ -3,6 +3,7 @@ import EventChange from '../models/EventChange';
 import MapArtistToEvent from '../models/MapArtistToEvent';
 import User from '../models/User';
 import { sendEmail } from '../services/emailService';
+import { recordActivity } from '../services/activityLog';
 import { unsubscribeUrl } from '../services/unsubscribe';
 import { describeNotifications, markEmailed, notificationsToEmail } from '../services/notifications';
 import { ArtistUpdate, EventUpdate, generateUpdatesEmail, updatesSubject } from '../templates/updatesEmail';
@@ -163,6 +164,12 @@ export const runDailyUpdates = async (): Promise<void> => {
             sent++;
             // Only once it's gone out; a failed send tries again tomorrow.
             if (notifications.length) await markEmailed(notifications.map((n) => n._id), startedAt);
+            // Which sections people get, for the analytics page (counts only).
+            const sections = [
+                input.activity && 'activity', input.artists && 'artists', events.length && 'events', theirNewArtists.length && 'new_artists',
+            ].filter((s): s is string => typeof s === 'string');
+            await recordActivity('daily_email_sent');
+            for (const s of sections) await recordActivity('daily_email_section', s);
         } catch (error) {
             failed++;
             console.error(`Daily updates email failed for user ${id}:`, error);

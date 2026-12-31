@@ -1,3 +1,4 @@
+import ActivityEvent from '../models/ActivityEvent';
 import ArtistChange from '../models/ArtistChange';
 import EventChange from '../models/EventChange';
 import Notification from '../models/Notification';
@@ -29,7 +30,7 @@ let quiet: jest.SpyInstance;
 beforeEach(async () => {
     sendMock.mockReset().mockResolvedValue(undefined);
     quiet = jest.spyOn(console, 'log').mockImplementation(() => undefined);
-    await Promise.all([ArtistChange.deleteMany({}), EventChange.deleteMany({}), Notification.deleteMany({})]);
+    await Promise.all([ArtistChange.deleteMany({}), EventChange.deleteMany({}), Notification.deleteMany({}), ActivityEvent.deleteMany({})]);
     await Promise.all([users.organizer, users.alice, users.bob].map((id) => setUser(id, {})));
 });
 afterEach(() => quiet.mockRestore());
@@ -56,6 +57,14 @@ describe('daily updates email', () => {
         expect(bobHtml).toContain('Con in OR');
         expect(bobHtml).not.toContain('Con in WA');
         expect(bobHtml).not.toContain('Artists you follow');
+
+        // Counted for the analytics page: one per email, and one per section in it.
+        const counted = (await ActivityEvent.find({ type: { $in: ['daily_email_sent', 'daily_email_section'] } }).lean())
+            .map((e: any) => [e.type, e.detail ?? null].join(':')).sort();
+        expect(counted).toEqual([
+            'daily_email_section:artists', 'daily_email_section:events', 'daily_email_section:events', 'daily_email_section:new_artists',
+            'daily_email_sent:', 'daily_email_sent:',
+        ]);
     });
 
     it('gives each email the reader’s own links, with one-click for everything', async () => {

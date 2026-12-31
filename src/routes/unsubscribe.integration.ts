@@ -1,6 +1,7 @@
 import express from 'express';
 import { AddressInfo } from 'net';
 import { Server } from 'http';
+import ActivityEvent from '../models/ActivityEvent';
 import GroupOrderParticipant from '../models/GroupOrderParticipant';
 import SigningBatch from '../models/SigningBatch';
 import User from '../models/User';
@@ -28,7 +29,11 @@ beforeAll(async () => {
 afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
 const prefs = { siteUpdates: true, artistUpdates: true, allArtistUpdates: true, localSigningEvents: true, newArtistNotifications: true, collectionActivity: true };
-beforeEach(() => User.updateOne({ _id: users.alice }, { $set: { emailPreferences: prefs } }));
+beforeEach(async () => {
+    await User.updateOne({ _id: users.alice }, { $set: { emailPreferences: prefs } });
+    await ActivityEvent.deleteMany({});
+});
+const unsubscribes = async () => (await ActivityEvent.find({ type: 'unsubscribed' }).lean()).map((e: any) => e.detail);
 const NO_UPDATES = { siteUpdates: false, artistUpdates: false, allArtistUpdates: false, localSigningEvents: false, newArtistNotifications: false, collectionActivity: false };
 const alicePrefs = async () => (await User.findById(users.alice).lean())!.emailPreferences;
 
@@ -72,6 +77,8 @@ describe('/unsubscribe', () => {
             expect(await res.text()).toBe('Unsubscribed.');
         }
         expect(await alicePrefs()).toEqual({ ...prefs, newArtistNotifications: false });
+        // Counted for the analytics page once: the second time changed nothing.
+        expect(await unsubscribes()).toEqual(['new_artists']);
     });
 
     it('refuses bad links without changing anything', async () => {
