@@ -35,8 +35,8 @@ describe('generateWelcomeEmail', () => {
 
 it('describes every kind of email we send', () => {
     const html = generateWelcomeEmail();
-    expect(html).toContain('artist, new artist and local event updates, and likes and comments on your collection');
-    expect(html).toContain('together in one daily email');
+    expect(html).toContain('Turn off any of them in Settings, or with the unsubscribe link in each email.');
+    expect(html).toContain("You'll get one daily email, only on days with something new");
     expect(html).toContain('If you join or run a group order, we also email you about it');
     expect(html).not.toContain('site updates');
 });

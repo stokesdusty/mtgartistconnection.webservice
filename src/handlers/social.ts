@@ -12,8 +12,9 @@ import { publicPhotoCountsByOwner } from "./collections";
 import { recordActivity } from "../services/activityLog";
 
 // Usernames and "who else is going" (SOCIAL_FEATURES.md, Part 1). Names are only ever
-// shown to signed-in people going to the same event, and only for attendees who chose
-// to share them for that event.
+// shown to signed-in people going to the same event, and only for attendees sharing them
+// for that event: on when an event is marked going, unless turned off in Settings or
+// hidden for that event.
 
 async function loadEventEnd(eventId: string): Promise<string> {
     const event = isValidObjectId(eventId)
@@ -91,11 +92,38 @@ export const socialMutations: GraphQLFieldConfigMap<any, any> = {
                 const user = await User.findOneAndUpdate(filter, update, { new: true });
                 if (!user) throw new Error("Your username was just changed. Reload and try again.");
                 await recordActivity('username_chosen', current.username ? 'changed' : 'first');
+                // A first username: the events they already marked going start showing it,
+                // as they would have if they'd had one then (unless sharing is turned off).
+                if (!current.username && user.shareNameWhenGoing !== false && user.attendingEvents?.length) {
+                    return await User.findByIdAndUpdate(
+                        context.userId,
+                        { $addToSet: { sharedEvents: { $each: user.attendingEvents } } },
+                        { new: true },
+                    );
+                }
                 return user;
             } catch (err) {
                 if (isDuplicateKey(err)) throw new Error("That username is taken.");
                 throw err;
             }
+        },
+    },
+    // The Settings switch: show your username to the other people going to your events.
+    // Turning it on shows it for every event you're going to and each one you mark from
+    // now on; off hides it everywhere and stops new ones. Single events can still differ.
+    setShareNameWhenGoing: {
+        type: UserType,
+        args: { share: { type: GraphQLNonNull(GraphQLBoolean) } },
+        async resolve(_parent, { share }: { share: boolean }, context) {
+            requireAuth(context.isAuthenticated);
+            const before = await User.findById(context.userId).select('shareNameWhenGoing username').lean();
+            if (!before) throw new Error("User not found");
+            // Copies attendingEvents in the same update, so it can't miss an event marked meanwhile.
+            await User.updateOne({ _id: context.userId }, share
+                ? [{ $set: { shareNameWhenGoing: true, sharedEvents: before.username ? '$attendingEvents' : [] } }]
+                : { $set: { shareNameWhenGoing: false, sharedEvents: [] } });
+            if ((before.shareNameWhenGoing !== false) !== share) await recordActivity('name_sharing_setting', share ? 'on' : 'off');
+            return User.findById(context.userId);
         },
     },
     // Show (or hide) your username to the other people going to an event. Sharing

@@ -40,7 +40,9 @@ beforeAll(async () => {
 beforeEach(async () => {
     await User.deleteMany({ email: /@signup\.local$/ });
     await Promise.all([
-        User.updateMany({}, { $unset: { username: 1, usernameChangedAt: 1 }, $set: { attendingEvents: [], sharedEvents: [] } }),
+        // Most tests here are about choosing per event, so automatic sharing starts off;
+        // "shown by default" turns it back on.
+        User.updateMany({}, { $unset: { username: 1, usernameChangedAt: 1 }, $set: { attendingEvents: [], sharedEvents: [], shareNameWhenGoing: false } }),
         SigningEvent.deleteMany({}),
     ]);
 });
@@ -341,6 +343,14 @@ describe('signup', () => {
         expect(result.user).toEqual({ username: 'no_name', name: null });
     });
 
+    it('starts with every email on except updates for every artist', async () => {
+        await signup('emails_on', 'emails@signup.local');
+        expect((await User.findOne({ email: 'emails@signup.local' }).lean())?.emailPreferences).toEqual({
+            siteUpdates: true, artistUpdates: true, localSigningEvents: true, newArtistNotifications: true,
+            collectionActivity: true, allArtistUpdates: false,
+        });
+    });
+
     it('saves the username trimmed and lowercased, with a first change still available', async () => {
         const result = await signup('  New_Person ');
         expect(result.token).toBeTruthy();
@@ -364,5 +374,92 @@ describe('signup', () => {
         await expect(signup('ab', 'short@signup.local')).rejects.toThrow('3-24 characters');
         await expect(signup('support', 'reserved@signup.local')).rejects.toThrow("That username isn't available.");
         expect(await User.countDocuments({ email: /@signup\.local$/ })).toBe(0);
+    });
+});
+
+describe('shown by default', () => {
+    const SETTING = `mutation($s: Boolean!) { setShareNameWhenGoing(share: $s) { shareNameWhenGoing sharedEvents } }`;
+    const setting = async (userId: string, share: boolean) => (await run(SETTING, { s: share }, userId)).setShareNameWhenGoing;
+    const me = async (userId: string) => (await run(`{ me { shareNameWhenGoing sharedEvents } }`, {}, userId)).me;
+    beforeEach(() => User.updateMany({}, { $set: { shareNameWhenGoing: true } }));
+
+    it('is on for new accounts and for accounts from before the setting', async () => {
+        await User.updateOne({ _id: alice }, { $unset: { shareNameWhenGoing: 1 } });
+        expect((await me(alice)).shareNameWhenGoing).toBe(true);
+        expect(new User({ email: 'x@test.local' }).shareNameWhenGoing).toBe(true);
+    });
+
+    it('shows the name as soon as someone with a username marks going', async () => {
+        const eventId = await makeEvent();
+        await setUsername(alice, 'quiet_owl');
+        await setUsername(organizer, 'gamma_ray');
+        expect((await going(eventId, alice)).setEventAttendance.sharedEvents).toEqual([eventId]);
+        await going(eventId, organizer);
+        expect((await attendees(eventId, organizer)).attendees.map((a: any) => a.username)).toEqual(['gamma_ray', 'quiet_owl']);
+    });
+
+    it('keeps a name hidden for one event, even after marking going again', async () => {
+        const eventId = await makeEvent();
+        await setUsername(alice, 'quiet_owl');
+        await going(eventId, alice);
+        await share(eventId, alice, false);
+        await going(eventId, alice);
+        expect((await me(alice)).sharedEvents).toEqual([]);
+        // Unmarking and marking again is a new mark, so it shows again.
+        await going(eventId, alice, false);
+        await going(eventId, alice);
+        expect((await me(alice)).sharedEvents).toEqual([eventId]);
+    });
+
+    it('waits for a username, then shows it for the events already marked', async () => {
+        const [first, second] = [await makeEvent(), await makeEvent()];
+        await going(first, bob);
+        await going(second, bob);
+        expect((await me(bob)).sharedEvents).toEqual([]);
+        await setUsername(bob, 'bright_fox');
+        expect((await me(bob)).sharedEvents.sort()).toEqual([first, second].sort());
+        // Changing it later doesn't undo a hidden event.
+        await share(first, bob, false);
+        await User.updateOne({ _id: bob }, { $set: { usernameChangedAt: new Date(0) } });
+        await setUsername(bob, 'brighter_fox');
+        expect((await me(bob)).sharedEvents).toEqual([second]);
+    });
+
+    it("doesn't share an event that has already ended", async () => {
+        const eventId = await makeEvent(-5);
+        await setUsername(alice, 'quiet_owl');
+        expect((await going(eventId, alice)).setEventAttendance.sharedEvents).toEqual([]);
+    });
+
+    it('can be turned off, which hides the name everywhere and for new events', async () => {
+        const [first, second] = [await makeEvent(), await makeEvent()];
+        await setUsername(alice, 'quiet_owl');
+        await going(first, alice);
+        expect(await setting(alice, false)).toEqual({ shareNameWhenGoing: false, sharedEvents: [] });
+        await going(second, alice);
+        expect((await me(alice)).sharedEvents).toEqual([]);
+        // A single event can still be shown by hand.
+        await share(second, alice);
+        expect((await me(alice)).sharedEvents).toEqual([second]);
+    });
+
+    it('turned back on, shows the name for every event they are going to', async () => {
+        const [first, second] = [await makeEvent(), await makeEvent()];
+        await setUsername(alice, 'quiet_owl');
+        await setting(alice, false);
+        await going(first, alice);
+        await going(second, alice);
+        expect((await setting(alice, true)).sharedEvents.sort()).toEqual([first, second].sort());
+    });
+
+    it('turned on without a username, shares nothing until one is chosen', async () => {
+        const eventId = await makeEvent();
+        await setting(bob, false);
+        await going(eventId, bob);
+        expect(await setting(bob, true)).toEqual({ shareNameWhenGoing: true, sharedEvents: [] });
+    });
+
+    it('requires sign-in to change', async () => {
+        await expect(run(SETTING, { s: false })).rejects.toThrow('Authentication required');
     });
 });

@@ -26,6 +26,7 @@ export interface IUser {
     username?: string;
     usernameChangedAt?: Date;
     sharedEvents: string[];
+    shareNameWhenGoing?: boolean;
     bio: string;
     collectionPublic: boolean;
     // The card checklist on the public page; only shown while collectionPublic is on.
@@ -59,22 +60,24 @@ const userSchema = new Schema<IUser>({
         type: Number,
         default: 0,
     },
+    // New accounts get every email and turn off what they don't want (Settings, or the
+    // unsubscribe links). allArtistUpdates widens artist updates to every artist, so it stays off.
     emailPreferences: {
         siteUpdates: {
             type: Boolean,
-            default: false,
+            default: true,
         },
         artistUpdates: {
             type: Boolean,
-            default: false,
+            default: true,
         },
         localSigningEvents: {
             type: Boolean,
-            default: false,
+            default: true,
         },
         newArtistNotifications: {
             type: Boolean,
-            default: false,
+            default: true,
         },
         allArtistUpdates: {
             type: Boolean,
@@ -82,7 +85,7 @@ const userSchema = new Schema<IUser>({
         },
         collectionActivity: {
             type: Boolean,
-            default: false,
+            default: true,
         },
     },
     followedArtists: {
@@ -135,6 +138,12 @@ const userSchema = new Schema<IUser>({
     sharedEvents: {
         type: [String],
         default: [],
+    },
+    // Show the username to other people going, from the moment an event is marked going.
+    // On unless turned off in Settings; each event can still be hidden on its own.
+    shareNameWhenGoing: {
+        type: Boolean,
+        default: true,
     },
     bio: {
         type: String,

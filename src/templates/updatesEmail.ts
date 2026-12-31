@@ -258,7 +258,7 @@ export function generateUpdatesEmail(input: UpdatesEmailInput): string {
           <tr><td>${sections.join('')}</td></tr>
           <tr>
             <td style="padding: 28px 8px 0; text-align: center; font-size: 12px; line-height: 1.7; color: ${palette.faint};">
-              You're getting this because you turned on these emails in Settings.<br>
+              You're getting this because you have an MTG Artist Connection account. Turn off any of these in Settings or with the links above.<br>
               <a href="${esc(unsubscribe.all)}" style="color: ${palette.muted}; text-decoration: underline;">Unsubscribe from all updates</a>
               &nbsp;&middot;&nbsp;
               <a href="${SITE_URL}/settings" style="color: ${palette.muted}; text-decoration: underline;">Email settings</a>

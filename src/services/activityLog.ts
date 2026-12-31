@@ -14,6 +14,7 @@ export const ACTIVITY_TYPES = [
     'photo_reviewed',        // detail = approved | declined | taken_down
     'collection_visibility', // the public collection page turned on or off; detail = public | private
     'collection_reported',   // detail = photo | page
+    'name_sharing_setting',  // the Settings switch for showing your name when going; detail = on | off
     'collection_liked',      // a new like (not liking again); detail = page | photo
     'collection_commented',  // detail = page | photo
     'comment_removed',       // detail = who removed it: author | owner | admin
@@ -32,7 +33,7 @@ export type ActivityType = typeof ACTIVITY_TYPES[number];
 /** The social feature types, shown together on the admin analytics page (socialStats). */
 export const SOCIAL_ACTIVITY_TYPES: readonly ActivityType[] = [
     'username_chosen', 'attendee_name_shared', 'photo_uploaded', 'photo_reviewed', 'collection_visibility', 'collection_reported',
-    'collection_liked', 'collection_commented', 'comment_removed', 'photo_folder_created', 'photos_reordered', 'notifications_read',
+    'name_sharing_setting', 'collection_liked', 'collection_commented', 'comment_removed', 'photo_folder_created', 'photos_reordered', 'notifications_read',
 ];
 
 /** Activity types the public `logActivity` mutation may record. Everything else is logged server-side. */

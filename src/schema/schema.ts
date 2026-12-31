@@ -78,6 +78,11 @@ export const UserType = new GraphQLObjectType({
         followedArtists: { type: GraphQLList(GraphQLString) },
         monitoredStates: { type: GraphQLList(GraphQLString) },
         attendingEvents: { type: GraphQLList(GraphQLString) },
+        // Missing on accounts from before the setting existed: those are on too.
+        shareNameWhenGoing: {
+            type: GraphQLBoolean,
+            resolve: (parent: any) => parent.shareNameWhenGoing !== false,
+        },
         isVerifiedArtist: { type: GraphQLBoolean },
         artistId: { type: GraphQLID, resolve: (parent) => parent.artistId ? String(parent.artistId) : null },
         discordName: { type: GraphQLString },

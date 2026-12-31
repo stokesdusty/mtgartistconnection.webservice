@@ -25,6 +25,7 @@ import CollectionComment from "../models/CollectionComment";
 import { PUBLIC_PHOTO_FILTER } from "../services/publicCollections";
 import { monthlyVisitorHash } from "../services/visitorHash";
 import { isBotUserAgent } from "../services/botDetection";
+import { eventHasEnded } from "../services/eventDates";
 import ActivityEvent from "../models/ActivityEvent";
 import { ACTIVITY_TYPES, CLIENT_ACTIVITY_TYPES, SOCIAL_ACTIVITY_TYPES, recordActivity } from "../services/activityLog";
 import SigningReport from "../models/SigningReport";
@@ -2048,7 +2049,7 @@ const mutations = new GraphQLObjectType({
                 requireAuth(context.isAuthenticated);
 
                 const event = attending && isValidObjectId(eventId)
-                    ? await SigningEvent.findById(eventId).select('name').lean<{ name: string }>()
+                    ? await SigningEvent.findById(eventId).select('name endDate').lean<{ name: string; endDate: string }>()
                     : null;
                 if (attending && !event) throw new Error("Event not found");
 
@@ -2062,6 +2063,15 @@ const mutations = new GraphQLObjectType({
 
                 if (attending && !(before.attendingEvents ?? []).includes(eventId)) {
                     await recordActivity('event_attending', event?.name);
+                    // Names are shown to others going unless the user turned that off. Only on
+                    // a new mark: someone who hid their name and taps "going" again stays hidden.
+                    if (before.username && before.shareNameWhenGoing !== false && !eventHasEnded(event!.endDate)) {
+                        const shared = await User.updateOne(
+                            { _id: context.userId, attendingEvents: eventId },
+                            { $addToSet: { sharedEvents: eventId } },
+                        );
+                        if (shared.modifiedCount) await recordActivity('attendee_name_shared', 'automatic');
+                    }
                 }
                 return await User.findById(context.userId);
             },
